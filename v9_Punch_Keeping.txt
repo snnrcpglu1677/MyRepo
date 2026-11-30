@@ -98,6 +98,7 @@ VAR RETAIN
   (* Control *)
   NeedReAnalyze            : BOOL := FALSE;
   IterationCount           : INT := 0;
+  KeepMappingApplied       : BOOL := FALSE;
 END_VAR
 
 VAR
@@ -153,6 +154,8 @@ VAR
   OffsetCheckText          : STRING[32];
   OffsetCheckChar          : STRING[1];
   OffsetCheckValid         : BOOL;
+  KeepMappingValid         : BOOL;
+  KeepTargetIsKeepSource   : BOOL;
 
   (* Optional timers if needed later *)
   ClampOff_Timer           : TON;
@@ -160,8 +163,6 @@ VAR
   KeepPosEps               : LREAL := 0.01;
   ZOffset                  : LREAL;
 END_VAR
-
-
 (* ------------------------------------------------------------ *)
 (* Derived control *)
 (* ------------------------------------------------------------ *)
@@ -216,6 +217,7 @@ IF Abort_Cycle THEN
 
   NeedReAnalyze := FALSE;
   IterationCount := 0;
+  KeepMappingApplied := FALSE;
 
   FOR i := 1 TO 15 DO
     PunchActive[i] := FALSE;
@@ -284,6 +286,7 @@ IF risingStart AND (NOT initiated) THEN
   initiated := TRUE;
   NeedReAnalyze := TRUE;
   IterationCount := 0;
+  KeepMappingApplied := FALSE;
 
   Current_PunchIndex := 0;
   SelectedPunchIndex := 0;
@@ -481,6 +484,52 @@ IF initiated THEN
               END_IF;
             END_FOR;
 
+            (* Validate the complete old-to-new row mapping before any motion. *)
+            KeepMappingValid := TRUE;
+            FOR i := 1 TO 15 DO
+              IF PunchActive[i] THEN
+                IF (KeepOldIndex[i] < 1) OR (KeepOldIndex[i] > 15) OR
+                   (KeepNewIndex[i] < 1) OR (KeepNewIndex[i] > 15) THEN
+                  KeepMappingValid := FALSE;
+                ELSE
+                  FOR j := 1 TO 15 DO
+                    IF (j <> i) AND PunchActive[j] THEN
+                      IF (KeepOldIndex[i] = KeepOldIndex[j]) OR
+                         (KeepNewIndex[i] = KeepNewIndex[j]) THEN
+                        KeepMappingValid := FALSE;
+                      END_IF;
+                    END_IF;
+                  END_FOR;
+
+                  IF PFields_Old[KeepNewIndex[i],3] <> '' THEN
+                    KeepTargetIsKeepSource := FALSE;
+                    FOR j := 1 TO 15 DO
+                      IF PunchActive[j] AND
+                         (KeepOldIndex[j] = KeepNewIndex[i]) THEN
+                        KeepTargetIsKeepSource := TRUE;
+                      END_IF;
+                    END_FOR;
+                    IF NOT KeepTargetIsKeepSource THEN
+                      KeepMappingValid := FALSE;
+                    END_IF;
+                  END_IF;
+                END_IF;
+              END_IF;
+            END_FOR;
+
+            IF NOT KeepMappingValid THEN
+              ErrorText := 'INVALID: keep punch old/new PFields row mapping';
+              KeepError := TRUE;
+              KeepBusy := FALSE;
+              KeepDone := FALSE;
+              KeepStartAck := FALSE;
+              initiated := FALSE;
+              Local_Shuttle_State := Shuttle_States.S_KEEP_ERROR;
+              PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_ERROR;
+              lastStartCmd := KeepStartCmd;
+              RETURN;
+            END_IF;
+
             (* -------------------------------------------------------- *)
             (* Obstacle desteği:                                        *)
             (* Punch_DraggLoad (veya diğer akışlar) tarafından abkant   *)
@@ -608,7 +657,7 @@ IF initiated THEN
 
                 (* --- diğer aktif keep punch'lara karşı kontrol --- *)
                 FOR j := 1 TO 15 DO
-                  IF (j <> i) AND PunchActive[j] AND (NOT PunchDone[j]) THEN
+                  IF (j <> i) AND PunchActive[j] THEN
                     IF (NewRangeEnd[i] > CurrentRangeStart[j]) AND (NewRangeStart[i] < CurrentRangeEnd[j]) THEN
                       overlapFound := TRUE;
                       EXIT;
@@ -662,7 +711,7 @@ IF initiated THEN
 
                 (* --- diğer aktif keep punch'lara karşı kontrol --- *)
                 FOR j := 1 TO 15 DO
-                  IF (j <> i) AND PunchActive[j] AND (NOT PunchDone[j]) THEN
+                  IF (j <> i) AND PunchActive[j] THEN
                     IF (SweepEnd[i] > CurrentRangeStart[j]) AND (SweepStart[i] < CurrentRangeEnd[j]) THEN
                       overlapFound := TRUE;
                       EXIT;
@@ -1558,27 +1607,20 @@ IF initiated THEN
               PFields_Old[CommitOldIndex,12] := Retain_KeepPunchList[Current_PunchIndex,12];
             END_IF;
           ELSE
-            (* Direct slide / pick-place: punch finalde yeni indexte olmalı *)
+            (* Stage updated physical data at the old row. The row remap is
+               applied only after every keep punch has completed. *)
             IF (CommitOldIndex >= 1) AND (CommitOldIndex <= 15) AND
                (CommitNewIndex >= 1) AND (CommitNewIndex <= 15) THEN
 
-              IF CommitOldIndex <> CommitNewIndex THEN
-                FOR l := 1 TO 12 DO
-                  PFields_Old[CommitOldIndex, l] := '';
-                END_FOR;
-              END_IF;
-
               FOR l := 1 TO 12 DO
-                PFields_Old[CommitNewIndex, l] := Retain_KeepPunchListNew[Current_PunchIndex, l];
+                PFields_Old[CommitOldIndex, l] := Retain_KeepPunchListNew[Current_PunchIndex, l];
               END_FOR;
 
-              (* Z ve new program index yeni kaynaktan *)
-              PFields_Old[CommitNewIndex,6] := Retain_KeepPunchListNew[Current_PunchIndex,6];
-              PFields_Old[CommitNewIndex,12] := Retain_KeepPunchListNew[Current_PunchIndex,12];
-
-              (* Drawer / Slot eski keep kaynağından aynen taşınır *)
-              PFields_Old[CommitNewIndex,10] := Retain_KeepPunchList[Current_PunchIndex,10];
-              PFields_Old[CommitNewIndex,11] := Retain_KeepPunchList[Current_PunchIndex,11];
+              (* Keep the source identity and physical drawer/slot until the
+                 batch mapping commit succeeds. *)
+              PFields_Old[CommitOldIndex,10] := Retain_KeepPunchList[Current_PunchIndex,10];
+              PFields_Old[CommitOldIndex,11] := Retain_KeepPunchList[Current_PunchIndex,11];
+              PFields_Old[CommitOldIndex,12] := INT_TO_STRING(CommitOldIndex);
             END_IF;
           END_IF;
 
@@ -1635,12 +1677,80 @@ IF initiated THEN
 
 
     Shuttle_States.S_KEEP_DONE:
-      KeepBusy := FALSE;
-      KeepDone := TRUE;
-      KeepStartAck := FALSE;
-      initiated := FALSE;
-      Local_Shuttle_State := Shuttle_States.SH_IDLE;
-      PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_IDLE;
+      IF NOT KeepMappingApplied THEN
+        KeepMappingValid := TRUE;
+
+        FOR i := 1 TO 15 DO
+          IF PunchActive[i] THEN
+            IF (KeepOldIndex[i] < 1) OR (KeepOldIndex[i] > 15) OR
+               (KeepNewIndex[i] < 1) OR (KeepNewIndex[i] > 15) THEN
+              KeepMappingValid := FALSE;
+            ELSE
+              FOR j := 1 TO 15 DO
+                IF (j <> i) AND PunchActive[j] THEN
+                  IF (KeepOldIndex[i] = KeepOldIndex[j]) OR
+                     (KeepNewIndex[i] = KeepNewIndex[j]) THEN
+                    KeepMappingValid := FALSE;
+                  END_IF;
+                END_IF;
+              END_FOR;
+
+              IF PFields_Old[KeepNewIndex[i],3] <> '' THEN
+                KeepTargetIsKeepSource := FALSE;
+                FOR j := 1 TO 15 DO
+                  IF PunchActive[j] AND
+                     (KeepOldIndex[j] = KeepNewIndex[i]) THEN
+                    KeepTargetIsKeepSource := TRUE;
+                  END_IF;
+                END_FOR;
+                IF NOT KeepTargetIsKeepSource THEN
+                  KeepMappingValid := FALSE;
+                END_IF;
+              END_IF;
+            END_IF;
+          END_IF;
+        END_FOR;
+
+        IF KeepMappingValid THEN
+          (* Clear all source rows first so swaps cannot overwrite a punch. *)
+          FOR i := 1 TO 15 DO
+            IF PunchActive[i] THEN
+              FOR l := 1 TO 12 DO
+                PFields_Old[KeepOldIndex[i],l] := '';
+              END_FOR;
+            END_IF;
+          END_FOR;
+
+          (* Apply every destination row only after all sources are clear. *)
+          FOR i := 1 TO 15 DO
+            IF PunchActive[i] THEN
+              FOR l := 1 TO 12 DO
+                PFields_Old[KeepNewIndex[i],l] := Retain_KeepPunchListNew[i,l];
+              END_FOR;
+              PFields_Old[KeepNewIndex[i],10] := Retain_KeepPunchList[i,10];
+              PFields_Old[KeepNewIndex[i],11] := Retain_KeepPunchList[i,11];
+              PFields_Old[KeepNewIndex[i],12] := INT_TO_STRING(KeepNewIndex[i]);
+            END_IF;
+          END_FOR;
+
+          KeepMappingApplied := TRUE;
+          KeepBusy := FALSE;
+          KeepDone := TRUE;
+          KeepStartAck := FALSE;
+          initiated := FALSE;
+          Local_Shuttle_State := Shuttle_States.SH_IDLE;
+          PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_IDLE;
+        ELSE
+          ErrorText := 'INVALID: final keep punch PFields row mapping';
+          KeepError := TRUE;
+          KeepBusy := FALSE;
+          KeepDone := FALSE;
+          KeepStartAck := FALSE;
+          initiated := FALSE;
+          Local_Shuttle_State := Shuttle_States.S_KEEP_ERROR;
+          PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_ERROR;
+        END_IF;
+      END_IF;
 
 
     Shuttle_States.S_KEEP_ERROR:
@@ -1661,4 +1771,4 @@ END_IF;
 (* Edge memory update *)
 (* ------------------------------------------------------------ *)
 lastStartCmd := KeepStartCmd;
-//(* Punch_Keeping.V8: PunchHoleOffset, indeks kontrolu ve ClampOff timer cagrisi eklendi. *).
+//(* Punch_Keeping.V9: Sabit keep punch'lar engel olarak korunur; PFields satir degisiklikleri tum fiziksel keep hareketleri bittikten sonra topluca uygulanir. *).
