@@ -136,3 +136,23 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
 - **Not:** Bu sonuç ayrı bir offset kontrolü olarak kaydedildi; T11 sonucu
   henüz bildirilmedi. Die davranışı, drawer/slot, ara liste değerleri ve
   kontrol sonrası fiziksel durum ayrıca bildirilmedi.
+
+## T12 — ATC_TEST7 sökme, offset kontrolü
+
+- **Bildirim tarihi:** 2026-11-30
+- **Sonuç:** Kullanıcı `ATC_TEST7` takımlarının offset dikkate alınarak
+  başarıyla söküldüğünü bildirdi. Ardından `ATC_TEST7` tekrar yüklendi.
+
+## T13 — Offsetli 40 boy punch'ı sağa kaydırma
+
+- **Bildirim tarihi:** 2026-11-30
+- **Program:** Yüklü `ATC_TEST7` üzerinden `ATC_TEST8` yüklendi.
+- **Sonuç:** 40 boy punch direct slide ile sağa taşındı. 255 boy punch
+  ve 255 boy die aynı konumda kaldı.
+
+## T14 — Offsetli 40 boy punch'ı önceki konumuna alma
+
+- **Bildirim tarihi:** 2026-11-30
+- **Program:** `ATC_TEST8` sonrasında `ATC_TEST7` tekrar yüklendi.
+- **Sonuç:** 40 boy punch direct slide ile eski pozisyonuna keep edildi.
+  Koordinatlar ve ara liste sonuçları ayrıca bildirilmedi.
