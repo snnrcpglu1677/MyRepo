@@ -836,54 +836,71 @@ IF initiated THEN
                 (* Aksi halde buffer hedefi bir obstacle'ın üzerine denk    *)
                 (* gelebilir.                                                *)
                 (* -------------------------------------------------------- *)
-                BufferRightMostEnd := 0.0;
-                candidateFound := FALSE;
+                BufferRightMostEnd := CurrentRangeEnd[BufferPunchIndex];
 
                 FOR i := 1 TO 15 DO
-                  IF PunchActive[i] AND (NOT PunchDone[i]) THEN
-                    IF i <> BufferPunchIndex THEN
-                      IF NOT candidateFound THEN
-                        BufferRightMostEnd := CurrentRangeEnd[i];
-                        candidateFound := TRUE;
-                      ELSE
-                        IF CurrentRangeEnd[i] > BufferRightMostEnd THEN
-                          BufferRightMostEnd := CurrentRangeEnd[i];
-                        END_IF;
-                      END_IF;
+                  IF PunchActive[i] THEN
+                    IF CurrentRangeEnd[i] > BufferRightMostEnd THEN
+                      BufferRightMostEnd := CurrentRangeEnd[i];
                     END_IF;
                   END_IF;
                 END_FOR;
 
                 FOR k := 1 TO 15 DO
                   IF ObstacleActive[k] THEN
-                    IF NOT candidateFound THEN
+                    IF ObstacleEnd[k] > BufferRightMostEnd THEN
                       BufferRightMostEnd := ObstacleEnd[k];
-                      candidateFound := TRUE;
-                    ELSE
-                      IF ObstacleEnd[k] > BufferRightMostEnd THEN
-                        BufferRightMostEnd := ObstacleEnd[k];
-                      END_IF;
                     END_IF;
                   END_IF;
                 END_FOR;
-
-                IF NOT candidateFound THEN
-                  BufferRightMostEnd := CurrentRangeEnd[BufferPunchIndex];
-                END_IF;
 
                 BufferTargetZ := BufferRightMostEnd + 100.0 + (KeepWidth[BufferPunchIndex] / 2.0)
                   - REAL_TO_LREAL(PunchHoleOffset[
                     STRING_TO_INT(Retain_KeepPunchList[BufferPunchIndex,10]),
                     STRING_TO_INT(Retain_KeepPunchList[BufferPunchIndex,11])]);
-                KeepBufferZ[BufferPunchIndex] := BufferTargetZ;
+                tmpLReal := BufferTargetZ + REAL_TO_LREAL(PunchHoleOffset[
+                    STRING_TO_INT(Retain_KeepPunchList[BufferPunchIndex,10]),
+                    STRING_TO_INT(Retain_KeepPunchList[BufferPunchIndex,11])]);
+                testStart := tmpLReal - (KeepWidth[BufferPunchIndex] / 2.0);
+                testEnd := tmpLReal + (KeepWidth[BufferPunchIndex] / 2.0);
+                overlapFound := FALSE;
+                FOR i := 1 TO 15 DO
+                  IF PunchActive[i] AND (i <> BufferPunchIndex) THEN
+                    IF (testEnd > CurrentRangeStart[i]) AND (testStart < CurrentRangeEnd[i]) THEN
+                      overlapFound := TRUE;
+                    END_IF;
+                  END_IF;
+                  IF ObstacleActive[i] THEN
+                    IF (testEnd > ObstacleStart[i]) AND (testStart < ObstacleEnd[i]) THEN
+                      overlapFound := TRUE;
+                    END_IF;
+                  END_IF;
+                END_FOR;
 
-                SelectedPunchIndex := BufferPunchIndex;
-                Current_PunchIndex := BufferPunchIndex;
-                SelectedMoveType := 3; (* BUFFER *)
-                SelectedWasBufferMove := TRUE;
-
-                Local_Shuttle_State := Shuttle_States.S_KEEP_PREPARE_PINS_AND_SAFE;
-                PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_PREP_INIT;
+                IF KeepWidth[BufferPunchIndex] <= 0.0 THEN
+                  ErrorText := 'INVALID: buffer punch width';
+                  KeepError := TRUE;
+                  Local_Shuttle_State := Shuttle_States.S_KEEP_ERROR;
+                  PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_ERROR;
+                ELSIF overlapFound THEN
+                  ErrorText := 'INVALID: buffer punch target overlap';
+                  KeepError := TRUE;
+                  Local_Shuttle_State := Shuttle_States.S_KEEP_ERROR;
+                  PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_ERROR;
+                ELSIF tmpLReal > REAL_TO_LREAL(Retain_ZParameters[18]) THEN
+                  ErrorText := 'INVALID: buffer target exceeds Z limit';
+                  KeepError := TRUE;
+                  Local_Shuttle_State := Shuttle_States.S_KEEP_ERROR;
+                  PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_ERROR;
+                ELSE
+                  KeepBufferZ[BufferPunchIndex] := BufferTargetZ;
+                  SelectedPunchIndex := BufferPunchIndex;
+                  Current_PunchIndex := BufferPunchIndex;
+                  SelectedMoveType := 3; (* BUFFER *)
+                  SelectedWasBufferMove := TRUE;
+                  Local_Shuttle_State := Shuttle_States.S_KEEP_PREPARE_PINS_AND_SAFE;
+                  PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_PREP_INIT;
+                END_IF;
               ELSE
                 KeepError := TRUE;
                 Local_Shuttle_State := Shuttle_States.S_KEEP_ERROR;
@@ -1771,4 +1788,4 @@ END_IF;
 (* Edge memory update *)
 (* ------------------------------------------------------------ *)
 lastStartCmd := KeepStartCmd;
-//(* Punch_Keeping.V9: Sabit keep punch'lar engel olarak korunur; PFields satir degisiklikleri tum fiziksel keep hareketleri bittikten sonra topluca uygulanir. *).
+//(* Punch_Keeping.V10: Buffer hedefinde tamamlanmis punch'lar ve secili punch dahil tum fiziksel sag kenarlar dikkate alinir; buffer cakisma ve Z ust limit kontrolu eklenir. *).

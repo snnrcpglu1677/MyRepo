@@ -182,3 +182,6 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
   üzerinden geldiğini bildirdi.
 - **Durum:** İstenen dönüş tamamlanmış olarak bildirilmedi; fiziksel
   çarpışma ve olay sonrası takım konumları ayrıca doğrulanmalı.
+- **Kod düzeltmesi:** Punch_Keeping V10 buffer hesabına tamamlanmış
+  punch'lar da dahil edildi; derleme ve fiziksel tekrar test sonucu
+  henüz bildirilmedi.
