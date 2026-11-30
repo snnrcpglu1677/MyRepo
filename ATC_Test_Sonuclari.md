@@ -125,3 +125,14 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
   255 boy punch ve die'ın yerinde tutulması önerildi.
 - **Sonuç:** Kullanıcı testin başarılı olduğunu bildirdi. Hareket detayları,
   listeler ve son fiziksel durum ayrıca bildirilmedi.
+
+## ATC_TEST7 — PunchHoleOffset kontrolü
+
+- **Bildirim tarihi:** 2026-11-30
+- **Abkant programı:** `ATC_TEST7` (255 boy ve 40 boy punch yan yana).
+  Program tüm tool'larıyla (die dahil) yüklenir ve sökülür.
+- **Sonuç:** Kullanıcı 40 boy punch için `PunchHoleOffset` = -1.5 mm girdi;
+  iki punch arasındaki 1,5 mm fiziksel boşluk kapandı.
+- **Not:** Bu sonuç ayrı bir offset kontrolü olarak kaydedildi; T11 sonucu
+  henüz bildirilmedi. Die davranışı, drawer/slot, ara liste değerleri ve
+  kontrol sonrası fiziksel durum ayrıca bildirilmedi.
