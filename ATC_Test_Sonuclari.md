@@ -168,3 +168,17 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
   sürekli arttı; Punch_Loading işlemi bitiremedi ve hata oluştu.
 - **Durum:** Hata bildirimi; düzeltmenin derleme ve fiziksel tekrar test
   sonucu henüz bildirilmedi. Die yükleme sonucu ayrıca bildirilmedi.
+
+## ATC_TEST7 ↔ ATC_TEST9 — Punch keeping ve buffer olayı
+
+- **Bildirim tarihi:** 2026-11-30
+- **İlk geçiş:** `ATC_TEST7` yüklendikten sonra `ATC_TEST9` yüklendi.
+  Kullanıcı 255 boy drag punch'ın aynı pozisyonda kaldığını, sağındaki
+  40 boy punch'ın keep edilerek yeni programdaki 1. konuma alındığını bildirdi.
+- **Dönüş:** `ATC_TEST9` yüklüyken tekrar `ATC_TEST7` talep edildi.
+  40 boy punch doğru yerinden alındı; ancak yeni konumu yerine mevcut
+  konumunun 140 mm sağına, 255 boy punch'ın üzerine konulmaya çalışıldı.
+  Kullanıcı hedefin `PKSH_BUF_Z_BUFFER_REQ` adımındaki `BufferTargetZ`
+  üzerinden geldiğini bildirdi.
+- **Durum:** İstenen dönüş tamamlanmış olarak bildirilmedi; fiziksel
+  çarpışma ve olay sonrası takım konumları ayrıca doğrulanmalı.
