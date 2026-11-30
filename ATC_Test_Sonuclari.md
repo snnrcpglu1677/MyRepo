@@ -156,3 +156,15 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
 - **Program:** `ATC_TEST8` sonrasında `ATC_TEST7` tekrar yüklendi.
 - **Sonuç:** 40 boy punch direct slide ile eski pozisyonuna keep edildi.
   Koordinatlar ve ara liste sonuçları ayrıca bildirilmedi.
+
+## ATC_TEST9 — Karma drag/direct punch yükleme sırasında hata
+
+- **Bildirim tarihi:** 2026-11-30
+- **Başlangıç:** Abkant boşken `ATC_TEST9` load edildi.
+- **Program:** 1. istasyonda 40 boy direct punch, 2. istasyonda 255 boy
+  drag punch bulunuyordu.
+- **Sonuç:** Önce 255 boy drag punch, ardından 40 boy direct punch
+  pozisyonuna yüklendi. Son direct punch sonrasında `Current_PunchIndex`
+  sürekli arttı; Punch_Loading işlemi bitiremedi ve hata oluştu.
+- **Durum:** Hata bildirimi; düzeltmenin derleme ve fiziksel tekrar test
+  sonucu henüz bildirilmedi. Die yükleme sonucu ayrıca bildirilmedi.
