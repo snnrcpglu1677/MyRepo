@@ -141,6 +141,14 @@ VAR
 	noActionMatchedOld : ARRAY[1..15] OF BOOL;
 	noActionAllMatched : BOOL;
 	noActionFound : BOOL;
+	LoadAssignOrder : ARRAY[1..15] OF INT;
+	LoadAssignZ : ARRAY[1..15] OF LREAL;
+	LoadZText : STRING(100);
+	LoadZChar : STRING(1);
+	LoadZValid : BOOL;
+	LoadZDigitSeen : BOOL;
+	LoadZDotSeen : BOOL;
+	LoadSlotOrderValid : BOOL;
 END_VAR
 
 (* ============================================================ *)
@@ -1095,7 +1103,56 @@ ELSIF Trigger THEN
       NewAssignedSlot[i] := 0;
     END_FOR;
 
+    (* Allocate from highest program Z first, without changing packed list order. *)
     FOR c := 1 TO LoadCount DO
+      LoadAssignOrder[c] := c;
+      LoadZText := Retain_LoadPunchList[c,6];
+      LoadZValid := LEN(LoadZText) > 0;
+      LoadZDigitSeen := FALSE;
+      LoadZDotSeen := FALSE;
+      FOR j := 1 TO LEN(LoadZText) DO
+        LoadZChar := MID(LoadZText, 1, j);
+        IF (LoadZChar >= '0') AND (LoadZChar <= '9') THEN
+          LoadZDigitSeen := TRUE;
+        ELSIF (LoadZChar = '.') AND (NOT LoadZDotSeen) THEN
+          LoadZDotSeen := TRUE;
+        ELSIF ((LoadZChar = '-') OR (LoadZChar = '+')) AND (j = 1) THEN
+          ;
+        ELSE
+          LoadZValid := FALSE;
+        END_IF;
+      END_FOR;
+      IF (NOT LoadZValid) OR (NOT LoadZDigitSeen) THEN
+        FOR i := 1 TO LoadCount DO
+          FOR j := 1 TO 12 DO
+            Retain_LoadPunchList[i,j] := '';
+            Retain_ATCLoadPunchList[i,j] := '';
+          END_FOR;
+        END_FOR;
+        ValidityFlag := FALSE;
+        PackageState := PPackageState.INVALID;
+        NextActionHint := PNextActionHint.INVALID_ABORT;
+        Error := TRUE;
+        ErrorText := 'INVALID: load punch Z position';
+        Busy := FALSE;
+        Done := TRUE;
+        RETURN;
+      END_IF;
+      LoadAssignZ[c] := STRING_TO_LREAL(LoadZText);
+    END_FOR;
+
+    FOR a := 1 TO LoadCount - 1 DO
+      FOR b := a + 1 TO LoadCount DO
+        IF LoadAssignZ[LoadAssignOrder[b]] > LoadAssignZ[LoadAssignOrder[a]] THEN
+          tmpInt := LoadAssignOrder[a];
+          LoadAssignOrder[a] := LoadAssignOrder[b];
+          LoadAssignOrder[b] := tmpInt;
+        END_IF;
+      END_FOR;
+    END_FOR;
+
+    FOR a := 1 TO LoadCount DO
+      c := LoadAssignOrder[a];
       origNewIdx := LoadTempOrigIndex[c];
       NewName := Retain_LoadPunchList[c,3];
       lenStr := Retain_LoadPunchList[c,7];
@@ -1123,9 +1180,20 @@ ELSIF Trigger THEN
                 d := 16 - m;
               END_IF;
 
+              (* A later, leftward drag target must not use a higher slot. *)
+              LoadSlotOrderValid := TRUE;
+              IF NOT isDirectDrawer THEN
+                FOR j := 1 TO d - 1 DO
+                  IF usedSlot[e,j] THEN
+                    LoadSlotOrderValid := FALSE;
+                  END_IF;
+                END_FOR;
+              END_IF;
+
               IF
                 (NOT usedSlot[e,d]) AND
                 (NOT PunchUsed[e,d]) AND
+                LoadSlotOrderValid AND
                 (ABS(PunchLength[e,d] - lenRealLocal) <= eps) AND
                 (ABS(PunchHorn[e,d] - hornRealLocal) <= eps)
               THEN
@@ -1164,6 +1232,26 @@ ELSIF Trigger THEN
             END_IF;
           END_IF;
         END_FOR;
+      END_IF;
+      IF foundIndex = 0 THEN
+        FOR i := 1 TO LoadCount DO
+          SPunchDrawerNo[LoadTempOrigIndex[i]] := 0;
+          SPunchIndex[LoadTempOrigIndex[i]] := 0;
+          NewAssignedDrawer[LoadTempOrigIndex[i]] := 0;
+          NewAssignedSlot[LoadTempOrigIndex[i]] := 0;
+          FOR j := 1 TO 12 DO
+            Retain_LoadPunchList[i,j] := '';
+            Retain_ATCLoadPunchList[i,j] := '';
+          END_FOR;
+        END_FOR;
+        ValidityFlag := FALSE;
+        PackageState := PPackageState.INVALID;
+        NextActionHint := PNextActionHint.INVALID_ABORT;
+        Error := TRUE;
+        ErrorText := CONCAT('INVALID: no compatible ordered load slot for tool: ', NewName);
+        Busy := FALSE;
+        Done := TRUE;
+        RETURN;
       END_IF;
     END_FOR;
 
@@ -1415,4 +1503,5 @@ ELSIF Trigger THEN
 
 END_IF;
 
-(* PunchChanger.V9 *)
+(* PunchChanger.V10: Load slot assignments use descending program Z;
+   drag slots within each drawer remain in descending order. *)
