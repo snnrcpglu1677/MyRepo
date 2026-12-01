@@ -149,6 +149,9 @@ VAR
 	LoadZDigitSeen : BOOL;
 	LoadZDotSeen : BOOL;
 	LoadSlotOrderValid : BOOL;
+	LoadPass : INT;
+	LoadPassCount : INT;
+	LoadDragAssignCount : INT;
 END_VAR
 
 (* ============================================================ *)
@@ -1142,156 +1145,182 @@ ELSIF Trigger THEN
       NewAssignedSlot[i] := 0;
     END_FOR;
 
-    (* Allocate from highest program Z first, without changing packed list order. *)
-    FOR c := 1 TO LoadCount DO
-      LoadAssignOrder[c] := c;
-      LoadZText := Retain_LoadPunchList[c,6];
-      LoadZValid := LEN(LoadZText) > 0;
-      LoadZDigitSeen := FALSE;
-      LoadZDotSeen := FALSE;
-      FOR j := 1 TO LEN(LoadZText) DO
-        LoadZChar := MID(LoadZText, 1, j);
-        IF (LoadZChar >= '0') AND (LoadZChar <= '9') THEN
-          LoadZDigitSeen := TRUE;
-        ELSIF (LoadZChar = '.') AND (NOT LoadZDotSeen) THEN
-          LoadZDotSeen := TRUE;
-        ELSIF ((LoadZChar = '-') OR (LoadZChar = '+')) AND (j = 1) THEN
-          ;
-        ELSE
-          LoadZValid := FALSE;
-        END_IF;
-      END_FOR;
-      IF (NOT LoadZValid) OR (NOT LoadZDigitSeen) THEN
-        FOR i := 1 TO LoadCount DO
-          FOR j := 1 TO 12 DO
-            Retain_LoadPunchList[i,j] := '';
-            Retain_ATCLoadPunchList[i,j] := '';
-          END_FOR;
-        END_FOR;
-        ValidityFlag := FALSE;
-        PackageState := PPackageState.INVALID;
-        NextActionHint := PNextActionHint.INVALID_ABORT;
-        Error := TRUE;
-        ErrorText := 'INVALID: load punch Z position';
-        Busy := FALSE;
-        Done := TRUE;
-        RETURN;
-      END_IF;
-      LoadAssignZ[c] := STRING_TO_LREAL(LoadZText);
-    END_FOR;
-
-    FOR a := 1 TO LoadCount - 1 DO
-      FOR b := a + 1 TO LoadCount DO
-        IF LoadAssignZ[LoadAssignOrder[b]] > LoadAssignZ[LoadAssignOrder[a]] THEN
-          tmpInt := LoadAssignOrder[a];
-          LoadAssignOrder[a] := LoadAssignOrder[b];
-          LoadAssignOrder[b] := tmpInt;
-        END_IF;
-      END_FOR;
-    END_FOR;
-
-    FOR a := 1 TO LoadCount DO
-      c := LoadAssignOrder[a];
-      origNewIdx := LoadTempOrigIndex[c];
-      NewName := Retain_LoadPunchList[c,3];
-      lenStr := Retain_LoadPunchList[c,7];
-      hornStr := Retain_LoadPunchList[c,9];
-      foundIndex := 0;
-
-      IF
-        (NewName <> '') AND
-        (lenStr <> '') AND
-        (hornStr <> '')
-      THEN
-        lenRealLocal := STRING_TO_REAL(lenStr);
-        hornRealLocal := STRING_TO_REAL(hornStr);
-
-        FOR e := 1 TO 16 DO
-          IF pDrawerName[e] = NewName THEN
-
-            isDirectDrawer := (e = 4) OR (e = 8) OR (e = 12) OR (e = 16);
-
-            (* direct drawer: kucukten buyuge, drag drawer: buyukten kucuge *)
-            FOR m := 1 TO 15 DO
-              IF isDirectDrawer THEN
-                d := m;
+    (* First pass preserves original direct assignments; second pass reassigns drag only. *)
+    FOR LoadPass := 1 TO 2 DO
+      IF LoadPass = 1 THEN
+        LoadPassCount := LoadCount;
+      ELSE
+        LoadDragAssignCount := 0;
+        FOR c := 1 TO LoadCount DO
+          IF Retain_LoadPunchList[c,2] = '1' THEN
+            LoadDragAssignCount := LoadDragAssignCount + 1;
+            LoadAssignOrder[LoadDragAssignCount] := c;
+            LoadZText := Retain_LoadPunchList[c,6];
+            LoadZValid := LEN(LoadZText) > 0;
+            LoadZDigitSeen := FALSE;
+            LoadZDotSeen := FALSE;
+            FOR j := 1 TO LEN(LoadZText) DO
+              LoadZChar := MID(LoadZText, 1, j);
+              IF (LoadZChar >= '0') AND (LoadZChar <= '9') THEN
+                LoadZDigitSeen := TRUE;
+              ELSIF (LoadZChar = '.') AND (NOT LoadZDotSeen) THEN
+                LoadZDotSeen := TRUE;
+              ELSIF ((LoadZChar = '-') OR (LoadZChar = '+')) AND (j = 1) THEN
+                ;
               ELSE
-                d := 16 - m;
-              END_IF;
-
-              (* A later, leftward drag target must not use a higher slot. *)
-              LoadSlotOrderValid := TRUE;
-              IF NOT isDirectDrawer THEN
-                FOR j := 1 TO d - 1 DO
-                  IF usedSlot[e,j] THEN
-                    LoadSlotOrderValid := FALSE;
-                  END_IF;
-                END_FOR;
-              END_IF;
-
-              IF
-                (NOT usedSlot[e,d]) AND
-                (NOT PunchUsed[e,d]) AND
-                LoadSlotOrderValid AND
-                (ABS(PunchLength[e,d] - lenRealLocal) <= eps) AND
-                (ABS(PunchHorn[e,d] - hornRealLocal) <= eps)
-              THEN
-                usedSlot[e,d] := TRUE;
-                foundIndex := e;
-
-                Retain_ATCLoadPunchList[c,1] := pDrawerName[e];
-                Retain_ATCLoadPunchList[c,2] := INT_TO_STRING(e);   (* drawer no *)
-                Retain_ATCLoadPunchList[c,3] := INT_TO_STRING(d);   (* slot no *)
-                Retain_ATCLoadPunchList[c,4] := REAL_TO_STRING(PunchLength[e,d]);
-                Retain_ATCLoadPunchList[c,5] := REAL_TO_STRING(PunchPosition[e,d]);
-                Retain_ATCLoadPunchList[c,6] := REAL_TO_STRING(PunchHorn[e,d]);
-                Retain_ATCLoadPunchList[c,12] := INT_TO_STRING(origNewIdx);
-
-                NewAssignedDrawer[origNewIdx] := e;
-                NewAssignedSlot[origNewIdx] := d;
-
-                SPunchDrawerNo[origNewIdx] := e;
-                SPunchIndex[origNewIdx] := d;
-
-                Retain_LoadPunchList[c,10] := INT_TO_STRING(e);
-                Retain_LoadPunchList[c,11] := INT_TO_STRING(d);
-
-                IF isDirectDrawer THEN
-                  Retain_LoadPunchList[c,2] := '0';
-                ELSE
-                  Retain_LoadPunchList[c,2] := '1';
-                END_IF;
-
-                EXIT;
+                LoadZValid := FALSE;
               END_IF;
             END_FOR;
-
-            IF foundIndex <> 0 THEN
-              EXIT;
+            IF (NOT LoadZValid) OR (NOT LoadZDigitSeen) THEN
+              FOR i := 1 TO LoadCount DO
+                SPunchDrawerNo[LoadTempOrigIndex[i]] := 0;
+                SPunchIndex[LoadTempOrigIndex[i]] := 0;
+                NewAssignedDrawer[LoadTempOrigIndex[i]] := 0;
+                NewAssignedSlot[LoadTempOrigIndex[i]] := 0;
+                FOR j := 1 TO 12 DO
+                  Retain_LoadPunchList[i,j] := '';
+                  Retain_ATCLoadPunchList[i,j] := '';
+                END_FOR;
+              END_FOR;
+              ValidityFlag := FALSE;
+              PackageState := PPackageState.INVALID;
+              NextActionHint := PNextActionHint.INVALID_ABORT;
+              Error := TRUE;
+              ErrorText := 'INVALID: drag load punch Z position';
+              Busy := FALSE;
+              Done := TRUE;
+              RETURN;
             END_IF;
+            LoadAssignZ[c] := STRING_TO_LREAL(LoadZText);
           END_IF;
         END_FOR;
-      END_IF;
-      IF foundIndex = 0 THEN
-        FOR i := 1 TO LoadCount DO
-          SPunchDrawerNo[LoadTempOrigIndex[i]] := 0;
-          SPunchIndex[LoadTempOrigIndex[i]] := 0;
-          NewAssignedDrawer[LoadTempOrigIndex[i]] := 0;
-          NewAssignedSlot[LoadTempOrigIndex[i]] := 0;
-          FOR j := 1 TO 12 DO
-            Retain_LoadPunchList[i,j] := '';
-            Retain_ATCLoadPunchList[i,j] := '';
+
+        FOR a := 1 TO LoadDragAssignCount - 1 DO
+          FOR b := a + 1 TO LoadDragAssignCount DO
+            IF LoadAssignZ[LoadAssignOrder[b]] > LoadAssignZ[LoadAssignOrder[a]] THEN
+              tmpInt := LoadAssignOrder[a];
+              LoadAssignOrder[a] := LoadAssignOrder[b];
+              LoadAssignOrder[b] := tmpInt;
+            END_IF;
           END_FOR;
         END_FOR;
-        ValidityFlag := FALSE;
-        PackageState := PPackageState.INVALID;
-        NextActionHint := PNextActionHint.INVALID_ABORT;
-        Error := TRUE;
-        ErrorText := CONCAT('INVALID: no compatible ordered load slot for tool: ', NewName);
-        Busy := FALSE;
-        Done := TRUE;
-        RETURN;
+
+        FOR a := 1 TO LoadDragAssignCount DO
+          c := LoadAssignOrder[a];
+          origNewIdx := LoadTempOrigIndex[c];
+          e := NewAssignedDrawer[origNewIdx];
+          d := NewAssignedSlot[origNewIdx];
+          usedSlot[e,d] := FALSE;
+        END_FOR;
+        LoadPassCount := LoadDragAssignCount;
       END_IF;
+
+      FOR a := 1 TO LoadPassCount DO
+        IF LoadPass = 1 THEN
+          c := a;
+        ELSE
+          c := LoadAssignOrder[a];
+        END_IF;
+        origNewIdx := LoadTempOrigIndex[c];
+        NewName := Retain_LoadPunchList[c,3];
+        lenStr := Retain_LoadPunchList[c,7];
+        hornStr := Retain_LoadPunchList[c,9];
+        foundIndex := 0;
+
+        IF
+          (NewName <> '') AND
+          (lenStr <> '') AND
+          (hornStr <> '')
+        THEN
+          lenRealLocal := STRING_TO_REAL(lenStr);
+          hornRealLocal := STRING_TO_REAL(hornStr);
+
+          FOR e := 1 TO 16 DO
+            isDirectDrawer := (e = 4) OR (e = 8) OR (e = 12) OR (e = 16);
+            IF (pDrawerName[e] = NewName) AND ((LoadPass = 1) OR NOT isDirectDrawer) THEN
+
+              (* direct drawer: kucukten buyuge, drag drawer: buyukten kucuge *)
+              FOR m := 1 TO 15 DO
+                IF isDirectDrawer THEN
+                  d := m;
+                ELSE
+                  d := 16 - m;
+                END_IF;
+
+                (* A later, leftward drag target must not use a higher slot. *)
+                LoadSlotOrderValid := TRUE;
+                IF (LoadPass = 2) AND NOT isDirectDrawer THEN
+                  FOR j := 1 TO d - 1 DO
+                    IF usedSlot[e,j] THEN
+                      LoadSlotOrderValid := FALSE;
+                    END_IF;
+                  END_FOR;
+                END_IF;
+
+                IF
+                  (NOT usedSlot[e,d]) AND
+                  (NOT PunchUsed[e,d]) AND
+                  LoadSlotOrderValid AND
+                  (ABS(PunchLength[e,d] - lenRealLocal) <= eps) AND
+                  (ABS(PunchHorn[e,d] - hornRealLocal) <= eps)
+                THEN
+                  usedSlot[e,d] := TRUE;
+                  foundIndex := e;
+
+                  Retain_ATCLoadPunchList[c,1] := pDrawerName[e];
+                  Retain_ATCLoadPunchList[c,2] := INT_TO_STRING(e);   (* drawer no *)
+                  Retain_ATCLoadPunchList[c,3] := INT_TO_STRING(d);   (* slot no *)
+                  Retain_ATCLoadPunchList[c,4] := REAL_TO_STRING(PunchLength[e,d]);
+                  Retain_ATCLoadPunchList[c,5] := REAL_TO_STRING(PunchPosition[e,d]);
+                  Retain_ATCLoadPunchList[c,6] := REAL_TO_STRING(PunchHorn[e,d]);
+                  Retain_ATCLoadPunchList[c,12] := INT_TO_STRING(origNewIdx);
+
+                  NewAssignedDrawer[origNewIdx] := e;
+                  NewAssignedSlot[origNewIdx] := d;
+
+                  SPunchDrawerNo[origNewIdx] := e;
+                  SPunchIndex[origNewIdx] := d;
+
+                  Retain_LoadPunchList[c,10] := INT_TO_STRING(e);
+                  Retain_LoadPunchList[c,11] := INT_TO_STRING(d);
+
+                  IF isDirectDrawer THEN
+                    Retain_LoadPunchList[c,2] := '0';
+                  ELSE
+                    Retain_LoadPunchList[c,2] := '1';
+                  END_IF;
+
+                  EXIT;
+                END_IF;
+              END_FOR;
+
+              IF foundIndex <> 0 THEN
+                EXIT;
+              END_IF;
+            END_IF;
+          END_FOR;
+        END_IF;
+        IF foundIndex = 0 THEN
+          FOR i := 1 TO LoadCount DO
+            SPunchDrawerNo[LoadTempOrigIndex[i]] := 0;
+            SPunchIndex[LoadTempOrigIndex[i]] := 0;
+            NewAssignedDrawer[LoadTempOrigIndex[i]] := 0;
+            NewAssignedSlot[LoadTempOrigIndex[i]] := 0;
+            FOR j := 1 TO 12 DO
+              Retain_LoadPunchList[i,j] := '';
+              Retain_ATCLoadPunchList[i,j] := '';
+            END_FOR;
+          END_FOR;
+          ValidityFlag := FALSE;
+          PackageState := PPackageState.INVALID;
+          NextActionHint := PNextActionHint.INVALID_ABORT;
+          Error := TRUE;
+          ErrorText := CONCAT('INVALID: no compatible ordered load slot for tool: ', NewName);
+          Busy := FALSE;
+          Done := TRUE;
+          RETURN;
+        END_IF;
+      END_FOR;
     END_FOR;
 
 
@@ -1542,5 +1571,5 @@ ELSIF Trigger THEN
 
 END_IF;
 
-(* PunchChanger.V11: Unload uses and validates recorded PFields_Old drawer/slot.
-   V10 descending-Z load assignment and drag slot order are preserved. *)
+(* PunchChanger.V12: Preserve original direct load assignments; reorder only drag
+   assignments by descending Z. V11 recorded-slot unload validation is preserved. *)
