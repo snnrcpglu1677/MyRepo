@@ -156,9 +156,8 @@ END_VAR
 (*   Drawer no 4/8/12/16  -> DIRECT ('0')                        *)
 (*   Diger drawerlar      -> DRAG   ('1')                        *)
 (*                                                               *)
-(* Drawer no PFields / PFields_Old icinden OKUNMAZ (bos geliyor).*)
-(*   - Load   : ATC eslestirmesinde secilen drawer (e)           *)
-(*   - Unload : PunchUsed=TRUE olan ve isim/boy/horn eslesen slot*)
+(*   - Load   : ATC eslestirmesinde secilen drawer/slot          *)
+(*   - Unload : PFields_Old[,10/11] kayitli drawer/slot          *)
 (* Drag drawerlarda load slotu BUYUKTEN kucuge taranir.          *)
 (* ============================================================ *)
 
@@ -318,37 +317,57 @@ IF Unload THEN
         hornRealLocal := STRING_TO_REAL(PFields_Old[i,9]);
       END_IF;
 
-      resolveFound := FALSE;
-
-      FOR e := 1 TO 16 DO
-        IF pDrawerName[e] = PFields_Old[i,3] THEN
-          FOR d := 1 TO 15 DO
-            IF
-              PunchUsed[e,d] AND
-              (NOT usedSlotOld[e,d]) AND
-              (ABS(PunchLength[e,d] - lenRealLocal) <= eps) AND
-              (ABS(PunchHorn[e,d] - hornRealLocal) <= eps)
-            THEN
-              usedSlotOld[e,d] := TRUE;
-              OldAssignedDrawer[i] := e;
-              OldAssignedSlot[i] := d;
-              resolveFound := TRUE;
+      resolveFound := TRUE;
+      e := 0;
+      d := 0;
+      FOR indicatorColumn := 10 TO 11 DO
+        indicatorValue := 0;
+        indicatorLimit := 16;
+        IF indicatorColumn = 11 THEN
+          indicatorLimit := 15;
+        END_IF;
+        indicatorValid := (LEN(PFields_Old[i,indicatorColumn]) >= 1) AND
+                          (LEN(PFields_Old[i,indicatorColumn]) <= 2);
+        IF indicatorValid THEN
+          FOR indicatorPos := 1 TO LEN(PFields_Old[i,indicatorColumn]) DO
+            indicatorDigit := MID(PFields_Old[i,indicatorColumn], 1, indicatorPos);
+            IF (indicatorDigit < '0') OR (indicatorDigit > '9') THEN
+              indicatorValid := FALSE;
               EXIT;
             END_IF;
+            indicatorValue := indicatorValue * 10 + STRING_TO_INT(indicatorDigit);
           END_FOR;
-
-          IF resolveFound THEN
-            EXIT;
-          END_IF;
+        END_IF;
+        IF (NOT indicatorValid) OR (indicatorValue < 1) OR
+           (indicatorValue > indicatorLimit) THEN
+          resolveFound := FALSE;
+        ELSIF indicatorColumn = 10 THEN
+          e := indicatorValue;
+        ELSE
+          d := indicatorValue;
         END_IF;
       END_FOR;
+
+      IF resolveFound THEN
+        IF (PFields_Old[i,7] = '') OR (PFields_Old[i,9] = '') OR
+           (pDrawerName[e] <> PFields_Old[i,3]) OR
+           (NOT PunchUsed[e,d]) OR usedSlotOld[e,d] OR
+           (ABS(PunchLength[e,d] - lenRealLocal) > eps) OR
+           (ABS(PunchHorn[e,d] - hornRealLocal) > eps) THEN
+          resolveFound := FALSE;
+        ELSE
+          usedSlotOld[e,d] := TRUE;
+          OldAssignedDrawer[i] := e;
+          OldAssignedSlot[i] := d;
+        END_IF;
+      END_IF;
 
       IF NOT resolveFound THEN
         ValidityFlag := FALSE;
         PackageState := PPackageState.INVALID;
         NextActionHint := PNextActionHint.INVALID_ABORT;
         Error := TRUE;
-        ErrorText := CONCAT('INVALID: unload punch ATC slot NOT found FOR tool: ', PFields_Old[i,3]);
+        ErrorText := CONCAT('INVALID: recorded unload slot or tool mismatch: ', PFields_Old[i,3]);
         Busy := FALSE;
         Done := TRUE;
         RETURN;
@@ -872,7 +891,7 @@ ELSIF Trigger THEN
 
     (* ---------------------------------------------------------- *)
     (* Unload punchlari icin ATC drawer/slot cozumleme            *)
-    (* PunchUsed=TRUE ve isim/boy/horn eslesen ilk slot secilir.  *)
+    (* PFields_Old kaydindaki drawer/slot dogrulanir.              *)
     (* ---------------------------------------------------------- *)
     FOR e := 1 TO 16 DO
       FOR d := 1 TO 15 DO
@@ -893,37 +912,57 @@ ELSIF Trigger THEN
           hornRealLocal := STRING_TO_REAL(PFields_Old[i,9]);
         END_IF;
 
-        resolveFound := FALSE;
-
-        FOR e := 1 TO 16 DO
-          IF pDrawerName[e] = PFields_Old[i,3] THEN
-            FOR d := 1 TO 15 DO
-              IF
-                PunchUsed[e,d] AND
-                (NOT usedSlotOld[e,d]) AND
-                (ABS(PunchLength[e,d] - lenRealLocal) <= eps) AND
-                (ABS(PunchHorn[e,d] - hornRealLocal) <= eps)
-              THEN
-                usedSlotOld[e,d] := TRUE;
-                OldAssignedDrawer[i] := e;
-                OldAssignedSlot[i] := d;
-                resolveFound := TRUE;
+        resolveFound := TRUE;
+        e := 0;
+        d := 0;
+        FOR indicatorColumn := 10 TO 11 DO
+          indicatorValue := 0;
+          indicatorLimit := 16;
+          IF indicatorColumn = 11 THEN
+            indicatorLimit := 15;
+          END_IF;
+          indicatorValid := (LEN(PFields_Old[i,indicatorColumn]) >= 1) AND
+                            (LEN(PFields_Old[i,indicatorColumn]) <= 2);
+          IF indicatorValid THEN
+            FOR indicatorPos := 1 TO LEN(PFields_Old[i,indicatorColumn]) DO
+              indicatorDigit := MID(PFields_Old[i,indicatorColumn], 1, indicatorPos);
+              IF (indicatorDigit < '0') OR (indicatorDigit > '9') THEN
+                indicatorValid := FALSE;
                 EXIT;
               END_IF;
+              indicatorValue := indicatorValue * 10 + STRING_TO_INT(indicatorDigit);
             END_FOR;
-
-            IF resolveFound THEN
-              EXIT;
-            END_IF;
+          END_IF;
+          IF (NOT indicatorValid) OR (indicatorValue < 1) OR
+             (indicatorValue > indicatorLimit) THEN
+            resolveFound := FALSE;
+          ELSIF indicatorColumn = 10 THEN
+            e := indicatorValue;
+          ELSE
+            d := indicatorValue;
           END_IF;
         END_FOR;
+
+        IF resolveFound THEN
+          IF (PFields_Old[i,7] = '') OR (PFields_Old[i,9] = '') OR
+             (pDrawerName[e] <> PFields_Old[i,3]) OR
+             (NOT PunchUsed[e,d]) OR usedSlotOld[e,d] OR
+             (ABS(PunchLength[e,d] - lenRealLocal) > eps) OR
+             (ABS(PunchHorn[e,d] - hornRealLocal) > eps) THEN
+            resolveFound := FALSE;
+          ELSE
+            usedSlotOld[e,d] := TRUE;
+            OldAssignedDrawer[i] := e;
+            OldAssignedSlot[i] := d;
+          END_IF;
+        END_IF;
 
         IF NOT resolveFound THEN
           ValidityFlag := FALSE;
           PackageState := PPackageState.INVALID;
           NextActionHint := PNextActionHint.INVALID_ABORT;
           Error := TRUE;
-          ErrorText := CONCAT('INVALID: unload punch ATC slot NOT found FOR tool: ', PFields_Old[i,3]);
+          ErrorText := CONCAT('INVALID: recorded unload slot or tool mismatch: ', PFields_Old[i,3]);
           Busy := FALSE;
           Done := TRUE;
           RETURN;
@@ -1503,5 +1542,5 @@ ELSIF Trigger THEN
 
 END_IF;
 
-(* PunchChanger.V10: Load slot assignments use descending program Z;
-   drag slots within each drawer remain in descending order. *)
+(* PunchChanger.V11: Unload uses and validates recorded PFields_Old drawer/slot.
+   V10 descending-Z load assignment and drag slot order are preserved. *)
