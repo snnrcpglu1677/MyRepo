@@ -523,6 +523,7 @@ IF initiated AND DragPrepared THEN
               END_IF;
             ELSE
               UnloadError := TRUE;
+              DragUnloadErrorText := 'ENGINE: RA ROT_INIT_CHECK_POSITION: arm pos unknown';
             END_IF;
 
           PDraggUnload_RotArm_SubState.ROT_INIT_W_TO_90_REQ:
@@ -723,6 +724,7 @@ IF initiated AND DragPrepared THEN
 
     IF (Current_PunchIndex = 0) OR (Current_PunchIndex > DragPunchCount) THEN
       UnloadError := TRUE;
+      DragUnloadErrorText := 'ENGINE: WH engine: PunchIndex out of range';
     ELSE
       IF NOT ((Retain_DragPunchList[Current_PunchIndex,3] <> '') AND (Retain_DragPunchList[Current_PunchIndex,2] = '1')) THEN
         Current_PunchIndex := Current_PunchIndex + 1;
@@ -782,6 +784,7 @@ IF initiated AND DragPrepared THEN
               PDraggUnload_WH_SubStates := PDraggUnload_WH_SubState.PUNLDRG_U14_RACKCHANGE_UNLOCK_CHECK;
             ELSE
               UnloadError := TRUE;
+              DragUnloadErrorText := 'ENGINE: WH U14: no route';
             END_IF;
 
           PDraggUnload_WH_SubState.PUNLDRG_U14_SAMERACK_DRAWER_CHECK:
@@ -808,6 +811,7 @@ IF initiated AND DragPrepared THEN
               END_IF;
             ELSE
               UnloadError := TRUE;
+              DragUnloadErrorText := 'ENGINE: WH U14 same rack drawer check';
             END_IF;
 
           PDraggUnload_WH_SubState.PUNLDRG_U14_SAMERACK_R_TO_DRAWER_WAIT:
@@ -858,6 +862,7 @@ IF initiated AND DragPrepared THEN
               END_IF;
             ELSE
               UnloadError := TRUE;
+              DragUnloadErrorText := 'ENGINE: WH U14 rack change check';
             END_IF;
 
           PDraggUnload_WH_SubState.PUNLDRG_U14_RACKCHANGE_X_TO_CURRENT_DRAWER_WAIT:
@@ -952,6 +957,7 @@ IF initiated AND DragPrepared THEN
               END_IF;
             ELSE
               UnloadError := TRUE;
+              DragUnloadErrorText := 'ENGINE: WH U14 X to drawer';
             END_IF;
 
           PDraggUnload_WH_SubState.PUNLDRG_U14_X_TO_DRAWER_WAIT:
@@ -1051,6 +1057,7 @@ IF initiated AND DragPrepared THEN
               END_IF;
             ELSE
               UnloadError := TRUE;
+              DragUnloadErrorText := 'ENGINE: WH U15 R to unload pos';
             END_IF;
 
           PDraggUnload_WH_SubState.PUNLDRG_U15_R_TO_UNLPOS_WAIT:
@@ -1202,6 +1209,7 @@ IF initiated AND DragPrepared THEN
               PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U26_Z_DR_DX_TO_PUNCH_PICKPOS_WAIT;
             ELSE
               UnloadError := TRUE;
+              DragUnloadErrorText := 'ENGINE: SH U26 pick pos';
             END_IF;
           END_IF;
 
@@ -1398,6 +1406,7 @@ IF initiated AND DragPrepared THEN
             PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U30_Z_DR_DX_TO_ROT_PICKUP_WAIT;
           ELSE
             UnloadError := TRUE;
+            DragUnloadErrorText := 'ENGINE: SH U30 rot pickup';
           END_IF;
 
         PDraggUnload_SH_SubState.PUNLDRG_U30_Z_DR_DX_TO_ROT_PICKUP_WAIT:
@@ -1466,6 +1475,7 @@ IF initiated AND DragPrepared THEN
             PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U31_Z_TO_WH_DRAGPOS_WAIT;
           ELSE
             UnloadError := TRUE;
+            DragUnloadErrorText := 'ENGINE: SH U31 WH dragpos';
           END_IF;
 
         PDraggUnload_SH_SubState.PUNLDRG_U31_Z_TO_WH_DRAGPOS_WAIT:
@@ -1648,6 +1658,7 @@ IF initiated AND DragPrepared THEN
           END_IF;
           ELSE
             UnloadError := TRUE;
+            DragUnloadErrorText := 'ENGINE: SH U34 next punch range';
           END_IF;
 
         PDraggUnload_SH_SubState.PUNLDRG_U34_DONE:
@@ -1663,5 +1674,6 @@ END_IF;
 
 lastStartCmd := UnloadStartCmd;
 
-(* Punch_DraggUnload V5: sort paired lists by ascending program Z;
+(* Punch_DraggUnload V6: engine UnloadError points now write DragUnloadErrorText (ENGINE: ...); logic unchanged.
+   V5: sort paired lists by ascending program Z;
    reject conflicting physical Z, drawer slot order and invalid mapping. *)
