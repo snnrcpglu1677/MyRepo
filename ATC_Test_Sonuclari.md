@@ -230,4 +230,27 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
   kalabilir. Farklı drawer'lardan seçimde de büyük Z hedefinden başlanması
   ve drawer içi slot önceliğinin eşleştirmeyle uyumlu olması gerekiyor.
 - **Durum:** Sıralama güncellemesi ve fiziksel tekrar testi bekleniyor;
-  die yükleme sonucu ayrıca bildirilmedi.
+  bu ilk denemede die yükleme sonucu ayrıca bildirilmedi. Güncelleme sonrası
+  tekrar denemesi T15'te kaydedildi.
+
+## T15 — ATC_TEST10 iki drag punch ve iki die yükleme
+
+- **Bildirim tarihi:** 2026-12-01
+- **Program:** `ATC_TEST10`; iki adet 255 boy drag punch ve iki adet
+  255 boy die.
+- **Punch yükleme:** Drawer 1 / slot 4'teki punch, programın daha büyük
+  Z pozisyonuna eşleştirilerek önce drag load edildi. Ardından drawer 1 /
+  slot 3'teki punch daha küçük Z pozisyonuna drag load edildi.
+- **Sonuç:** Kullanıcı punch'ların doğru sırayla, çarpışma ve ilk
+  punch'ın pozisyonunu bozma durumu olmadan yüklendiğini bildirdi.
+  İki die da direct load ile sorunsuz yüklendi.
+- **Not:** Gerçek Z koordinatları ve die drawer/slot bilgileri bildirilmedi.
+
+## T16 — ATC_TEST10 iki drag punch ve iki die boşaltma
+
+- **Bildirim tarihi:** 2026-12-01
+- **Başlangıç:** T15 sonrası `ATC_TEST10` takımları yüklü.
+- **Beklenen punch sırası:** Önce küçük Z'deki punch drawer 1 / slot 3'e;
+  ardından büyük Z'deki punch drawer 1 / slot 4'e geri konulacak.
+- **Durum:** Kullanıcı unload testine geçiyor; punch ve die boşaltma
+  sonuçları henüz bildirilmedi.
