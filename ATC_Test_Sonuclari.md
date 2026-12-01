@@ -259,3 +259,16 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
   WH henüz hazır değilken shuttle hata yerine beklemeli. V6'da düzeltildi
   ve kullanıcı sorunun çözüldüğünü bildirdi.
 - **Not:** Die unload sonucu ayrıca bildirilmedi.
+
+## T17 — ATC_TEST11 üç drag punch ve iki die yükleme/boşaltma
+
+- **Bildirim tarihi:** 2026-12-01
+- **Program:** `ATC_TEST11`; 1. punch 255, 2. punch 200, 3. punch 255 drag;
+  iki adet 255 boy direct die.
+- **Load:** Büyük Z'deki 3. punch (255) drawer 1 / slot 4'ten, ortadaki
+  200'lük drawer 2 / slot 4'ten, en küçük Z'deki 1. punch (255) drawer 1 /
+  slot 3'ten alınıp drag load edildi. Test başarılı.
+- **Unload:** Program başarıyla boşaltıldı; punch'lar sırayla drawer 1 /
+  slot 3, drawer 2 / slot 4 ve drawer 1 / slot 4'e döndü.
+- **Sonuç:** Başarılı. Hata veya Done/Error çakışması bildirilmedi.
+- **Not:** Gerçek Z koordinatları ve die drawer/slot bilgileri bildirilmedi.
