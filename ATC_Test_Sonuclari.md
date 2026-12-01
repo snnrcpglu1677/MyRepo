@@ -218,3 +218,16 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
   255 boy punch'ın aynı pozisyonda kaldığını ve 255 boy die'ın yeni
   pozisyonuna 20 mm direct slide ile keep edildiğini bildirdi. Test başarılı.
 - **Not:** Drawer/slot ve gerçek die koordinatları ayrıca bildirilmedi.
+
+## ATC_TEST10 — İki drag punch eşleştirme kontrolü
+
+- **Bildirim tarihi:** 2026-12-01
+- **Program:** İki adet 255 boy drag punch ve iki adet 255 boy die.
+- **Gözlem:** PunchChanger aynı drawer 1 içinden önce slot 4, sonra
+  slot 3 seçti. Ancak kullanıcıya göre slot 4'teki punch, abkantta daha
+  büyük Z hedefi yerine daha soldaki hedefle eşleştirildi.
+- **Risk:** Soldaki hedef önce yüklenirse sonraki drag punch'ın yolunda
+  kalabilir. Farklı drawer'lardan seçimde de büyük Z hedefinden başlanması
+  ve drawer içi slot önceliğinin eşleştirmeyle uyumlu olması gerekiyor.
+- **Durum:** Sıralama güncellemesi ve fiziksel tekrar testi bekleniyor;
+  die yükleme sonucu ayrıca bildirilmedi.
