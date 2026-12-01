@@ -87,9 +87,10 @@ VAR
   RelocateNextCenter      : LREAL;
   RelocatePrevHalf        : LREAL;
   RelocateFirstFound      : BOOL;
-  RelocateFirstGap        : LREAL := 150.0;
+  RelocateFirstGap        : LREAL := 20.0;
   RelocateGap             : LREAL := 20.0;
   tmpPos                  : LREAL;
+  tmpHalfWidth            : LREAL;
   HoleDrawerNo            : INT;
   HoleSlotNo              : INT;
   HoleIdxOk               : BOOL;
@@ -230,19 +231,27 @@ IF risingStart AND (NOT initiated) THEN
   END_FOR;
 
   (* V12: Relocate hedef Z hesabi (program seviyesi, ZOffset dahil degil)      *)
-  (* Baslangic = PFields_Old ve PFields [,6] icindeki en buyuk deger            *)
-  (* Ilk hedef = baslangic + 150, sonrakiler = onceki + onceki boy/2 + boy/2 + 20 *)
+  (* Baslangic = PFields_Old ve PFields icindeki en sag punch kenari (Z + boy/2) *)
+  (* Ilk merkez = baslangic + 20 + boy/2, sonrakiler = onceki + onceki boy/2 + boy/2 + 20 *)
   RelocateBaseZ := 0.0;
   FOR i := 1 TO 15 DO
     IF PFields_Old[i,6] > '' THEN
-      tmpPos := STRING_TO_LREAL(PFields_Old[i,6]);
+      tmpHalfWidth := 0.0;
+      IF PFields_Old[i,7] > '' THEN
+        tmpHalfWidth := STRING_TO_LREAL(PFields_Old[i,7]) / 2.0;
+      END_IF;
+      tmpPos := STRING_TO_LREAL(PFields_Old[i,6]) + tmpHalfWidth;
       IF tmpPos > RelocateBaseZ THEN
         RelocateBaseZ := tmpPos;
       END_IF;
     END_IF;
 
     IF PFields[i,6] > '' THEN
-      tmpPos := STRING_TO_LREAL(PFields[i,6]);
+      tmpHalfWidth := 0.0;
+      IF PFields[i,7] > '' THEN
+        tmpHalfWidth := STRING_TO_LREAL(PFields[i,7]) / 2.0;
+      END_IF;
+      tmpPos := STRING_TO_LREAL(PFields[i,6]) + tmpHalfWidth;
       IF tmpPos > RelocateBaseZ THEN
         RelocateBaseZ := tmpPos;
       END_IF;
@@ -256,7 +265,7 @@ IF risingStart AND (NOT initiated) THEN
   FOR i := 1 TO 15 DO
     IF RelocateActive[i] THEN
       IF NOT RelocateFirstFound THEN
-        RelocateNextCenter := RelocateBaseZ + RelocateFirstGap;
+        RelocateNextCenter := RelocateBaseZ + RelocateFirstGap + (RelocateWidth[i] / 2.0);
         RelocateFirstFound := TRUE;
       ELSE
         RelocateNextCenter := RelocateNextCenter + RelocatePrevHalf + (RelocateWidth[i] / 2.0) + RelocateGap;
@@ -757,4 +766,5 @@ END_IF;
 (* Edge memory update *)
 (* ------------------------------------------------------------ *)
 lastStartCmd := RelocateStartCmd;
-(* Punch_Relocate.V12: Relocate hedef Z hesabi eklendi (max PFields/PFields_Old + 150, sonrakiler onceki boy/2 + boy/2 + 20) ve PunchHoleOffset pick/relocate Z hedeflerine eklendi. Drawer/slot indeks kontrolu eklendi. Hedef Z, Retain_ZParameters[18] limitini asarsa hata verir (start'ta nominal, hareket oncesi offsetli). Derlenmedi, makinede denenmedi. *)
+(* Punch_Relocate.V13: park hedefi artik en sag punch kenarindan (Z + boy/2) hesaplanir; ilk bosluk 20 mm. Derlenmedi, makinede denenmedi.
+   V12: Relocate hedef Z hesabi eklendi (max PFields/PFields_Old + 150, sonrakiler onceki boy/2 + boy/2 + 20) ve PunchHoleOffset pick/relocate Z hedeflerine eklendi. Drawer/slot indeks kontrolu eklendi. Hedef Z, Retain_ZParameters[18] limitini asarsa hata verir (start'ta nominal, hareket oncesi offsetli). Derlenmedi, makinede denenmedi. *)
