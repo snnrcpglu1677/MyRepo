@@ -1473,7 +1473,7 @@ IF initiated AND DragPrepared THEN
             SH_Z_MoveRequested := TRUE;
             SH_Z_Done := FALSE;
             PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U31_Z_TO_WH_DRAGPOS_WAIT;
-          ELSE
+          ELSIF Retain_ATCDragPunchList[Current_PunchIndex,5] = '' THEN
             UnloadError := TRUE;
             DragUnloadErrorText := 'ENGINE: SH U31 WH dragpos';
           END_IF;
@@ -1674,6 +1674,6 @@ END_IF;
 
 lastStartCmd := UnloadStartCmd;
 
-(* Punch_DraggUnload V6: engine UnloadError points now write DragUnloadErrorText (ENGINE: ...); logic unchanged.
+(* Punch_DraggUnload V6: engine UnloadError points now write DragUnloadErrorText (ENGINE: ...); U31 waits for WH U17_DONE instead of erroring (error only if drag pos empty).
    V5: sort paired lists by ascending program Z;
    reject conflicting physical Z, drawer slot order and invalid mapping. *)
