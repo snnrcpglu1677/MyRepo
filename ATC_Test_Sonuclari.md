@@ -186,16 +186,26 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
   punch'lar da dahil edildi; derleme ve fiziksel tekrar test sonucu
   henüz bildirilmedi.
 
-## ATC_TEST7 ↔ ATC_TEST9 — Keeping tekrar denemeleri
+## ATC_TEST7 → ATC_TEST9 — Keeping tekrar denemesi
 
 - **Bildirim tarihi:** 2026-12-01
-- **Sonuç:** Kullanıcı Punch_Keeping güncellemesi sonrasında iki programı
-  art arda yükleyerek denemeler yaptı. Offset sıfırken 40 boy punch'ın
-  konumu değişti; 255 boy punch ve 255 boy die sabit kaldı. Kullanıcı
-  Keeping'in direct keep seçtiğini ve bu durumu onayladığını bildirdi.
-- **Açık sorun:** Kullanıcı sıfır olmayan offsette 40 boy punch'ın tekrar
-  tekrar buffer'a taşındığını bildirdi. Bunun hedef çakışma hesabından
-  kaynaklanması olasıdır; ilgili canlı aralıklar ve offset değerleriyle
-  henüz doğrulanmadı.
-- **Not:** Kullanılan güncel FB sürümü, her iki punch'ın offset değerleri,
-  PLC aralıkları ve son fiziksel takım durumu ayrıca bildirilmedi.
+- **Sonuç:** Kullanıcı offset sıfırken 40 boy punch'ın diğer tarafa
+  alındığını, 255 boy punch ve 255 boy die'ın sabit kaldığını ve
+  Keeping'in direct keep seçtiğini bildirdi.
+
+## ATC_TEST9 → ATC_TEST7 — Keeping tekrar denemesi
+
+- **Bildirim tarihi:** 2026-12-01
+- **Sonuç:** Kullanıcı offset sıfırken 40 boy punch'ın karşı tarafa
+  geri alındığını, 255 boy punch ve 255 boy die'ın sabit kaldığını ve
+  Keeping'in direct keep seçtiğini bildirdi.
+
+## ATC_TEST7 ↔ ATC_TEST9 — Sıfır olmayan offset ile buffer tekrarı
+
+- **Bildirim tarihi:** 2026-12-01
+- **Sonuç:** Kullanıcı sıfır olmayan offsette 40 boy punch'ın tekrar
+  tekrar buffer'a taşındığını bildirdi. Yön ve deneme sayısı belirtilmedi.
+- **Sonraya bırakılan konu:** `TargetBlocked` ve ilgili offsetli fiziksel
+  aralıklar incelenecek. Canlı değerlerle neden henüz doğrulanmadı.
+- **Not:** Tekrar denemelerinin toplam sayısı ve kullanılan güncel FB
+  sürümü ayrıca bildirilmedi.
