@@ -209,3 +209,12 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
   aralıklar incelenecek. Canlı değerlerle neden henüz doğrulanmadı.
 - **Not:** Tekrar denemelerinin toplam sayısı ve kullanılan güncel FB
   sürümü ayrıca bildirilmedi.
+
+## ATC_TEST7 → ATC_TEST4 — Direct punch sökme ve die keeping
+
+- **Bildirim tarihi:** 2026-12-01
+- **Başlangıç:** `ATC_TEST7` fiziksel olarak yüklüydü.
+- **Sonuç:** Kullanıcı 40 boy punch'ın direct unload ile söküldüğünü,
+  255 boy punch'ın aynı pozisyonda kaldığını ve 255 boy die'ın yeni
+  pozisyonuna 20 mm direct slide ile keep edildiğini bildirdi. Test başarılı.
+- **Not:** Drawer/slot ve gerçek die koordinatları ayrıca bildirilmedi.
