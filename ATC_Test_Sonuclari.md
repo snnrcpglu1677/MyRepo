@@ -185,3 +185,17 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
 - **Kod düzeltmesi:** Punch_Keeping V10 buffer hesabına tamamlanmış
   punch'lar da dahil edildi; derleme ve fiziksel tekrar test sonucu
   henüz bildirilmedi.
+
+## ATC_TEST7 ↔ ATC_TEST9 — Keeping tekrar denemeleri
+
+- **Bildirim tarihi:** 2026-12-01
+- **Sonuç:** Kullanıcı Punch_Keeping güncellemesi sonrasında iki programı
+  art arda yükleyerek denemeler yaptı. Offset sıfırken 40 boy punch'ın
+  konumu değişti; 255 boy punch ve 255 boy die sabit kaldı. Kullanıcı
+  Keeping'in direct keep seçtiğini ve bu durumu onayladığını bildirdi.
+- **Açık sorun:** Kullanıcı sıfır olmayan offsette 40 boy punch'ın tekrar
+  tekrar buffer'a taşındığını bildirdi. Bunun hedef çakışma hesabından
+  kaynaklanması olasıdır; ilgili canlı aralıklar ve offset değerleriyle
+  henüz doğrulanmadı.
+- **Not:** Kullanılan güncel FB sürümü, her iki punch'ın offset değerleri,
+  PLC aralıkları ve son fiziksel takım durumu ayrıca bildirilmedi.
