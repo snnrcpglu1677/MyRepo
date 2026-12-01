@@ -590,7 +590,7 @@ IF initiated THEN
           END_IF;
 
           IF tmpDrawerNo <> 0 THEN
-            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam8[tmpDrawerNo]);
             arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
             SH_DX_MoveRequested := TRUE;
             SH_DX_Done := FALSE;
@@ -783,3 +783,4 @@ lastStartCmd := RelocateStartCmd;
 (* Punch_Relocate.V13: park hedefi artik en sag punch kenarindan (Z + boy/2) hesaplanir; ilk bosluk 20 mm. Derlenmedi, makinede denenmedi.
    V12: Relocate hedef Z hesabi eklendi (max PFields/PFields_Old + 150, sonrakiler onceki boy/2 + boy/2 + 20) ve PunchHoleOffset pick/relocate Z hedeflerine eklendi. Drawer/slot indeks kontrolu eklendi. Hedef Z, Retain_ZParameters[18] limitini asarsa hata verir (start'ta nominal, hareket oncesi offsetli). Derlenmedi, makinede denenmedi. *)
 //V14. DX axis Substate updates
+//V15. DX place alignment uses the punch drawer press position.
