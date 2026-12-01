@@ -90,7 +90,6 @@ VAR
   RelocateFirstGap        : LREAL := 20.0;
   RelocateGap             : LREAL := 20.0;
   tmpPos                  : LREAL;
-  tmpHalfWidth            : LREAL;
   HoleDrawerNo            : INT;
   HoleSlotNo              : INT;
   HoleIdxOk               : BOOL;
@@ -484,7 +483,7 @@ IF initiated THEN
           END_IF;
 
           IF tmpDrawerNo <> 0 THEN
-            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam8[tmpDrawerNo]);
             arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
             SH_DX_MoveRequested := TRUE;
             SH_DX_Done := FALSE;
@@ -510,17 +509,6 @@ IF initiated THEN
         PunchRelocate_SH_SubState.PRSH_PIN1_OUT_WAIT:
           IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
             Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
-            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_OUT_CMD;
-          END_IF;
-
-        PunchRelocate_SH_SubState.PRSH_PIN2_OUT_CMD:
-          Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
-          Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := TRUE;
-          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_OUT_WAIT;
-
-        PunchRelocate_SH_SubState.PRSH_PIN2_OUT_WAIT:
-          IF Fmsc_PLC_IO.Shuttle_Pin2_Outside THEN
-            Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
             PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_CLAMP_OFF_CMD;
           END_IF;
 
@@ -530,8 +518,19 @@ IF initiated THEN
 
         PunchRelocate_SH_SubState.PRSH_CLAMP_OFF_WAIT:
           IF NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok THEN
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_OUT_CMD;
+          END_IF;
+        PunchRelocate_SH_SubState.PRSH_PIN2_OUT_CMD:
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := TRUE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_OUT_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_PIN2_OUT_WAIT:
+          IF Fmsc_PLC_IO.Shuttle_Pin2_Outside THEN
+            Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
             PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DR_WITHDRAW_SLOW_REQ;
           END_IF;
+
 
         PunchRelocate_SH_SubState.PRSH_DR_WITHDRAW_SLOW_REQ:
           arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
@@ -546,6 +545,21 @@ IF initiated THEN
             arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
             SH_DR_MoveRequested := FALSE;
             SH_DR_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_REQ;
+          END_IF;
+
+		  PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_REQ:
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+          SH_DX_MoveRequested := TRUE;
+          SH_DX_Done := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_WAIT;
+
+          PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+            SH_DX_MoveRequested := FALSE;
+            SH_DX_Done := TRUE;
             PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_Z_RELOCATE_SAFE_REQ;
           END_IF;
 
@@ -767,4 +781,5 @@ END_IF;
 (* ------------------------------------------------------------ *)
 lastStartCmd := RelocateStartCmd;
 (* Punch_Relocate.V13: park hedefi artik en sag punch kenarindan (Z + boy/2) hesaplanir; ilk bosluk 20 mm. Derlenmedi, makinede denenmedi.
-   V12: Relocate hedef Z hesabi eklendi (max PFields/PFields_Old + 150, sonrakiler onceki boy/2 + boy/2 + 20) ve PunchHoleOffset pick/relocate Z hedeflerine eklendi. Drawer/slot indeks kontrolu eklendi. Hedef Z, Retain_ZParameters[18] limitini asarsa hata verir (start'ta nominal, hareket oncesi offsetli). Derlenmedi, makinede denenmedi. *)
+   V12: Relocate hedef Z hesabi eklendi (max PFields/PFields_Old + 150, sonrakiler onceki boy/2 + boy/2 + 20) ve PunchHoleOffset pick/relocate Z hedeflerine eklendi. Drawer/slot indeks kontrolu eklendi. Hedef Z, Retain_ZParameters[18] limitini asarsa hata verir (start'ta nominal, hareket oncesi offsetli). Derlenmedi, makinede denenmedi. *)
+//V14. DX axis Substate updates
