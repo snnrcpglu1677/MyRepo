@@ -252,5 +252,10 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
 - **Başlangıç:** T15 sonrası `ATC_TEST10` takımları yüklü.
 - **Beklenen punch sırası:** Önce küçük Z'deki punch drawer 1 / slot 3'e;
   ardından büyük Z'deki punch drawer 1 / slot 4'e geri konulacak.
-- **Durum:** Kullanıcı unload testine geçiyor; punch ve die boşaltma
-  sonuçları henüz bildirilmedi.
+- **Sonuç:** Kullanıcı unload'un başarıyla tamamlandığını ve drag unload
+  punch'ların öngörülen sırayla boşaltıldığını bildirdi.
+- **Gözlem:** `Punch_DraggUnload` Done ile birlikte Error TRUE verdi;
+  `DragUnloadErrorText` V5'te boştu. V6 ile kaynak U31 WH dragpos bulundu:
+  WH henüz hazır değilken shuttle hata yerine beklemeli. V6'da düzeltildi
+  ve kullanıcı sorunun çözüldüğünü bildirdi.
+- **Not:** Die unload sonucu ayrıca bildirilmedi.
