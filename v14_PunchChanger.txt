@@ -153,6 +153,15 @@ VAR
 	LoadPass : INT;
 	LoadPassCount : INT;
 	LoadDragAssignCount : INT;
+	MatchDrawer : ARRAY[1..15] OF INT;
+	MatchSlot : ARRAY[1..15] OF INT;
+	MatchTargetZ : ARRAY[1..15] OF LREAL;
+	MatchBest : INT;
+	MatchOther : INT;
+	MatchPass : INT;
+	MatchExponentSeen : BOOL;
+	MatchExponentDigitSeen : BOOL;
+	MatchExponentValue : INT;
 END_VAR
 
 (* ============================================================ *)
@@ -610,8 +619,47 @@ ELSIF Trigger THEN
 
   FOR j := 1 TO 15 DO
     OldName := PFields_Old[j,3];
+    MatchDrawer[j] := 0;
+    MatchSlot[j] := 0;
 
     IF OldName <> '' THEN
+      FOR indicatorColumn := 10 TO 11 DO
+        indicatorValue := 0;
+        indicatorLimit := 16;
+        IF indicatorColumn = 11 THEN
+          indicatorLimit := 15;
+        END_IF;
+        indicatorValid := (LEN(PFields_Old[j,indicatorColumn]) >= 1) AND
+                          (LEN(PFields_Old[j,indicatorColumn]) <= 2);
+        IF indicatorValid THEN
+          FOR indicatorPos := 1 TO LEN(PFields_Old[j,indicatorColumn]) DO
+            indicatorDigit := MID(PFields_Old[j,indicatorColumn], 1, indicatorPos);
+            IF (indicatorDigit < '0') OR (indicatorDigit > '9') THEN
+              indicatorValid := FALSE;
+              EXIT;
+            END_IF;
+            indicatorValue := indicatorValue * 10 + STRING_TO_INT(indicatorDigit);
+          END_FOR;
+        END_IF;
+        IF (NOT indicatorValid) OR (indicatorValue < 1) OR
+           (indicatorValue > indicatorLimit) THEN
+          Error := TRUE;
+        ELSIF indicatorColumn = 10 THEN
+          MatchDrawer[j] := indicatorValue;
+        ELSE
+          MatchSlot[j] := indicatorValue;
+        END_IF;
+      END_FOR;
+      IF Error THEN
+        ValidityFlag := FALSE;
+        PackageState := PPackageState.INVALID;
+        NextActionHint := PNextActionHint.INVALID_ABORT;
+        ErrorText := CONCAT('INVALID: old punch drawer/slot: ', OldName);
+        Busy := FALSE;
+        Done := TRUE;
+        RETURN;
+      END_IF;
+
       OldAvailCount := OldAvailCount + 1;
       OldAvailIndex[OldAvailCount] := j;
       OldMatched[j] := FALSE;
@@ -660,6 +708,26 @@ ELSIF Trigger THEN
             (NewRot = OldRot) AND
             (ABS(NewLenReal - OldLenReal) <= eps)
           THEN
+            (* Within the selected drag drawer, retain the highest compatible slot. *)
+            e := MatchDrawer[j];
+            IF (e <> 4) AND (e <> 8) AND (e <> 12) AND (e <> 16) THEN
+              MatchBest := a;
+              FOR b := a + 1 TO OldAvailCount DO
+                MatchOther := OldAvailIndex[b];
+                IF (MatchDrawer[MatchOther] = e) AND
+                   (MatchSlot[MatchOther] > MatchSlot[OldAvailIndex[MatchBest]]) AND
+                   (PFields_Old[MatchOther,3] = NewName) AND
+                   (PFields_Old[MatchOther,9] = NewHorn) AND
+                   (PFields_Old[MatchOther,8] = NewRot) AND
+                   (ABS(STRING_TO_REAL(PFields_Old[MatchOther,7]) - NewLenReal) <= eps) THEN
+                  MatchBest := b;
+                END_IF;
+              END_FOR;
+              tmpInt := OldAvailIndex[a];
+              OldAvailIndex[a] := OldAvailIndex[MatchBest];
+              OldAvailIndex[MatchBest] := tmpInt;
+              j := OldAvailIndex[a];
+            END_IF;
             OldMatched[j] := TRUE;
             KeepList[j] := TRUE;
             NewMatchedToOld[i] := j;
@@ -689,6 +757,148 @@ ELSIF Trigger THEN
     IF PFields_Old[j,3] <> '' THEN
       UnloadOnlyList[j] := TRUE;
     END_IF;
+  END_FOR;
+
+  (* A higher slot cannot remain in the drawer while a lower slot is kept. *)
+  FOR i := 1 TO 15 DO
+    IF KeepList[i] THEN
+      e := MatchDrawer[i];
+      IF (e <> 4) AND (e <> 8) AND (e <> 12) AND (e <> 16) THEN
+        FOR j := 1 TO 15 DO
+          IF UnloadOnlyList[j] AND (MatchDrawer[j] = e) AND
+             (MatchSlot[j] >= MatchSlot[i]) THEN
+            ValidityFlag := FALSE;
+            PackageState := PPackageState.INVALID;
+            NextActionHint := PNextActionHint.INVALID_ABORT;
+            Error := TRUE;
+            ErrorText := 'INVALID: drag keep/unload slot order';
+            Busy := FALSE;
+            Done := TRUE;
+            RETURN;
+          END_IF;
+        END_FOR;
+      END_IF;
+    END_IF;
+  END_FOR;
+
+  (* Validate matched drag targets before comparing their order. *)
+  FOR i := 1 TO 15 DO
+    j := NewMatchedToOld[i];
+    IF j > 0 THEN
+      e := MatchDrawer[j];
+      IF (e <> 4) AND (e <> 8) AND (e <> 12) AND (e <> 16) THEN
+        LoadZText := PFields[i,6];
+        LoadZValid := (LEN(LoadZText) > 0) AND (LEN(LoadZText) <= 32);
+        LoadZDigitSeen := FALSE;
+        LoadZDotSeen := FALSE;
+        MatchExponentSeen := FALSE;
+        MatchExponentDigitSeen := FALSE;
+        MatchExponentValue := 0;
+        FOR k := 1 TO LEN(LoadZText) DO
+          LoadZChar := MID(LoadZText, 1, k);
+          IF (LoadZChar >= '0') AND (LoadZChar <= '9') THEN
+            IF MatchExponentSeen THEN
+              MatchExponentDigitSeen := TRUE;
+              IF MatchExponentValue <= 100 THEN
+                MatchExponentValue := MatchExponentValue * 10 + STRING_TO_INT(LoadZChar);
+              END_IF;
+            ELSE
+              LoadZDigitSeen := TRUE;
+            END_IF;
+          ELSIF (LoadZChar = '.') AND (NOT LoadZDotSeen) AND (NOT MatchExponentSeen) THEN
+            LoadZDotSeen := TRUE;
+          ELSIF ((LoadZChar = 'e') OR (LoadZChar = 'E')) AND
+                LoadZDigitSeen AND (NOT MatchExponentSeen) THEN
+            MatchExponentSeen := TRUE;
+          ELSIF (LoadZChar = '-') OR (LoadZChar = '+') THEN
+            IF k > 1 THEN
+              LoadZChar := MID(LoadZText, 1, k - 1);
+              IF (LoadZChar <> 'e') AND (LoadZChar <> 'E') THEN
+                LoadZValid := FALSE;
+              END_IF;
+            END_IF;
+          ELSE
+            LoadZValid := FALSE;
+          END_IF;
+        END_FOR;
+        IF (NOT LoadZValid) OR (NOT LoadZDigitSeen) OR
+           (MatchExponentSeen AND NOT MatchExponentDigitSeen) OR
+           (MatchExponentValue > 100) THEN
+          ValidityFlag := FALSE;
+          PackageState := PPackageState.INVALID;
+          NextActionHint := PNextActionHint.INVALID_ABORT;
+          Error := TRUE;
+          ErrorText := 'INVALID: drag keep target Z';
+          Busy := FALSE;
+          Done := TRUE;
+          RETURN;
+        END_IF;
+        MatchTargetZ[i] := STRING_TO_LREAL(LoadZText);
+      END_IF;
+    END_IF;
+  END_FOR;
+
+  (* Assign equivalent kept punches in slot order to descending target Z. *)
+  FOR MatchPass := 1 TO 15 DO
+    FOR i := 1 TO 14 DO
+      FOR j := i + 1 TO 15 DO
+        a := NewMatchedToOld[i];
+        b := NewMatchedToOld[j];
+        IF (a > 0) AND (b > 0) THEN
+          e := MatchDrawer[a];
+          IF (e = MatchDrawer[b]) AND
+             (e <> 4) AND (e <> 8) AND (e <> 12) AND (e <> 16) THEN
+            IF (MatchSlot[a] = MatchSlot[b]) OR (MatchTargetZ[i] = MatchTargetZ[j]) THEN
+              ValidityFlag := FALSE;
+              PackageState := PPackageState.INVALID;
+              NextActionHint := PNextActionHint.INVALID_ABORT;
+              Error := TRUE;
+              ErrorText := 'INVALID: duplicate drag keep slot or target Z';
+              Busy := FALSE;
+              Done := TRUE;
+              RETURN;
+            END_IF;
+            IF ((MatchSlot[a] > MatchSlot[b]) AND (MatchTargetZ[i] < MatchTargetZ[j])) OR
+               ((MatchSlot[a] < MatchSlot[b]) AND (MatchTargetZ[i] > MatchTargetZ[j])) THEN
+              IF (PFields[i,3] = PFields_Old[b,3]) AND
+                 (PFields[i,9] = PFields_Old[b,9]) AND
+                 (PFields[i,8] = PFields_Old[b,8]) AND
+                 (ABS(STRING_TO_REAL(PFields[i,7]) - STRING_TO_REAL(PFields_Old[b,7])) <= eps) AND
+                 (PFields[j,3] = PFields_Old[a,3]) AND
+                 (PFields[j,9] = PFields_Old[a,9]) AND
+                 (PFields[j,8] = PFields_Old[a,8]) AND
+                 (ABS(STRING_TO_REAL(PFields[j,7]) - STRING_TO_REAL(PFields_Old[a,7])) <= eps) THEN
+                NewMatchedToOld[i] := b;
+                NewMatchedToOld[j] := a;
+              END_IF;
+            END_IF;
+          END_IF;
+        END_IF;
+      END_FOR;
+    END_FOR;
+  END_FOR;
+
+  FOR i := 1 TO 14 DO
+    FOR j := i + 1 TO 15 DO
+      a := NewMatchedToOld[i];
+      b := NewMatchedToOld[j];
+      IF (a > 0) AND (b > 0) THEN
+        e := MatchDrawer[a];
+        IF (e = MatchDrawer[b]) AND
+           (e <> 4) AND (e <> 8) AND (e <> 12) AND (e <> 16) AND
+           (((MatchSlot[a] > MatchSlot[b]) AND (MatchTargetZ[i] < MatchTargetZ[j])) OR
+            ((MatchSlot[a] < MatchSlot[b]) AND (MatchTargetZ[i] > MatchTargetZ[j]))) THEN
+          ValidityFlag := FALSE;
+          PackageState := PPackageState.INVALID;
+          NextActionHint := PNextActionHint.INVALID_ABORT;
+          Error := TRUE;
+          ErrorText := 'INVALID: drag keep target and slot order';
+          Busy := FALSE;
+          Done := TRUE;
+          RETURN;
+        END_IF;
+      END_IF;
+    END_FOR;
   END_FOR;
 
 
@@ -1600,3 +1810,7 @@ END_IF;
    assignments by descending Z. V11 recorded-slot unload validation is preserved. *)
 (* PunchChanger.V13: Expose keep punch mode by keep list row using recorded drawer.
    Invalid recorded keep drawer/slot aborts classification. No motion logic changed. *)
+(* PunchChanger.V14: Prefer higher compatible drag slots for keep in the same drawer.
+   Check keep/unload slot order and map compatible kept slots to descending target Z.
+   Incompatible ordering is invalid; physical identities are not reassigned.
+   Not compiled or tested on the machine. *)
