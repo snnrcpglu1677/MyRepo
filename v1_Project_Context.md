@@ -41,7 +41,9 @@ V16 için kararlaştırılanlar (henüz uygulanmadı):
 - Drag punch'lara Relocate'in direct pick-place hareketi uygulanmaz.
 - Ara parkta punch gövdeleri arasında en az 5 mm boşluk bırakılır.
   Başlangıçta bitişik punch'ların birbirinden uzaklaşması mümkündür.
-- Ara park için alt Z sınırı `Retain_ZParameters[9]` olarak alınır.
+- Abkant punch kanalının Z başlangıcı `Retain_ZParameters[9]`, bitişi
+  `Retain_ZParameters[18]` olarak alınır. Bunlar punch datası değil,
+  kanal sınırlarıdır.
 - Hedef ve yol, tüm fiziksel punch'lar, drawer/slot sırası ve engellerle
   birlikte değerlendirilir; güvenli plan yoksa hareket başlatılmaz.
 - Hata veya abort durumunda ortak `General_Stop` kullanılacak. Kullanıcıya
