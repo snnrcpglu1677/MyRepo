@@ -1,8 +1,6 @@
 (* V16 gelistirme surumu: yeni drag worker arayuzleri tamamlanmadan,
    CODESYS'te derlenmeden ve makine guvenligi dogrulanmadan kullanmayin. *)
 (* Islem protokolu:
-   - DragIntegrationReady FALSE iken FB hareket baslatmaz. Baglantilar ve
-     workerlar tamamlandiktan sonra PLC tarafindan TRUE yapilabilir.
    - DragUnloadRequest / DragLoadRequest Done veya Error gelene kadar TRUE'dur.
      Worker istek FALSE olunca Done'u temizler; Busy fiziki islem ve commit
      bitene kadar TRUE'dur. Normal ve gecici istekler ayni anda calistirilmaz.
@@ -33,7 +31,6 @@ VAR_INPUT
   TempDragUnloadBusy : BOOL;
   TempDragLoadBusy   : BOOL;
   RecoveryConfirmed  : BOOL;
-  DragIntegrationReady : BOOL;
 END_VAR
 
 VAR_IN_OUT
@@ -307,29 +304,6 @@ IF PlanRecoveryRequired THEN
     PlanRecoveryArmed := FALSE;
   END_IF;
 END_IF;
-
-IF NOT DragIntegrationReady THEN
-  IF PlanCycleActive THEN
-    PlanRecoveryRequired := TRUE;
-    PlanRecoveryArmed := FALSE;
-    General_Stop := TRUE;
-  END_IF;
-  PlanCycleActive := FALSE;
-  PlanRuntimeActive := FALSE;
-  initiated := FALSE;
-  DragUnloadRequest := FALSE;
-  DragLoadRequest := FALSE;
-  RelocateBusy := FALSE;
-  RelocateDone := FALSE;
-  RelocateStartAck := FALSE;
-  IF risingStart OR PlanRecoveryRequired THEN
-    RelocateError := TRUE;
-    RelocateErrorText := 'INTEGRATION: drag workers not enabled';
-  END_IF;
-  lastStartCmd := RelocateStartCmd;
-  RETURN;
-END_IF;
-
 
 (* ------------------------------------------------------------ *)
 (* SOFT RESET *)
@@ -1800,6 +1774,6 @@ lastStartCmd := RelocateStartCmd;
 //V14. DX axis Substate updates
 (* Punch_Relocate V16: preflight physical inventory and ordered obstacle
    expansion; direct pick-place, then drag unloads and reverse-order reloads.
-   The integration flag defaults FALSE; drag worker changes are still needed.
+   The drag worker changes and integration are still needed.
    This development version has not been compiled or tested on the machine. *)
 //V15. DX place alignment uses the punch drawer press position.

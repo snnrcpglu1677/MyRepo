@@ -202,10 +202,9 @@ daha sonra incelenmeli; rotasyonlu unload güvenli kabul edilmemeli.
   punch'lar mevcut pick-place ile, drag punch'lar sıralı unload ve load
   worker'larıyla işlenir. Geçici park hedeflerinde gövdeler arasında 5 mm
   boşluk aranır. Planlayıcı korumacıdır; bazı uygun planları reddedebilir.
-- `DragIntegrationReady` başlangıçta FALSE kalmalıdır. V6 DraggUnload ve V2
-  DraggLoad henüz V16'nın geçici işlem protokolünü uygulamaz; yeni worker'lar,
-  State_Machine bağlantıları ve Keeping güncellenip doğrulanmadan TRUE
-  yapılmamalıdır. V16 tek başına makinede çalıştırılmaya hazır değildir.
+- V6 DraggUnload ve V2 DraggLoad henüz V16'nın geçici işlem protokolünü
+  uygulamaz. Yeni worker'lar, State_Machine bağlantıları ve Keeping
+  güncellenip doğrulanmadan V16 makinede denenmemelidir.
 - Worker isteği Done/Error'a kadar tutulur. Worker Done öncesi fiziksel
   kayıtları tamamlamalı, istek kesilince Done'ı temizlemelidir. İstek kimliği,
   nominal hedef ve geçici/kalıcı kayıt kuralları V16 dosyasının başındadır.
