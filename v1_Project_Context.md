@@ -195,3 +195,27 @@ kaynak `Retain_ATCUnloadPunchList[,8]` alanını doldurmuyor. Buna karşılık
 `Retain_UnloadPunchList[,8]`, `PFields_Old[,8]` alanından kopyalanıyor.
 Rotasyon bilgisinin yaşam döngüsü ve doğru kaynak, fiziksel durumla birlikte
 daha sonra incelenmeli; rotasyonlu unload güvenli kabul edilmemeli.
+
+## Punch_Relocate V16 entegrasyonu
+
+- V16 fiziksel konumları ve engel zincirini önceden değerlendirir; direct
+  punch'lar mevcut pick-place ile, drag punch'lar sıralı unload ve load
+  worker'larıyla işlenir. Geçici park hedeflerinde gövdeler arasında 5 mm
+  boşluk aranır. Planlayıcı korumacıdır; bazı uygun planları reddedebilir.
+- `DragIntegrationReady` başlangıçta FALSE kalmalıdır. V6 DraggUnload ve V2
+  DraggLoad henüz V16'nın geçici işlem protokolünü uygulamaz; yeni worker'lar,
+  State_Machine bağlantıları ve Keeping güncellenip doğrulanmadan TRUE
+  yapılmamalıdır. V16 tek başına makinede çalıştırılmaya hazır değildir.
+- Worker isteği Done/Error'a kadar tutulur. Worker Done öncesi fiziksel
+  kayıtları tamamlamalı, istek kesilince Done'ı temizlemelidir. İstek kimliği,
+  nominal hedef ve geçici/kalıcı kayıt kuralları V16 dosyasının başındadır.
+- Hata veya kesinti sonrası otomatik devam yoktur: operatör fiziksel durumu ve
+  kayıtları uzlaştırıp yeniden başlatmayı onaylamalıdır. `VAR RETAIN` ve
+  restart algılama davranışı hedef CODESYS runtime'ında ayrıca doğrulanmalıdır.
+- Yüksek slotta `PunchLength > 0` ve `PunchUsed = FALSE` durumu, depodaki
+  bir punch'ın geçici reload'a engel olabileceği varsayımıyla reddedilir. Boş
+  slotların projedeki gerçek gösterimi sonraki entegrasyonda doğrulanmalıdır.
+- Rotation değeri `'0'` dışındaki drag işlemleri V16'da reddedilir; yukarıdaki
+  ertelenmiş rotasyon incelemesi tamamlanmadan bu kısıt kaldırılmamalıdır.
+- V16 geliştirme sürümüdür; CODESYS derlemesi ve bütünleşik makine denemesi
+  yapılmamıştır.
