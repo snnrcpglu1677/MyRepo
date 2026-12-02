@@ -1,21 +1,21 @@
-(* V16 gelistirme surumu: yeni drag worker arayuzleri tamamlanmadan,
+(* V17 gelistirme surumu: yeni drag worker arayuzleri tamamlanmadan,
    CODESYS'te derlenmeden ve makine guvenligi dogrulanmadan kullanmayin. *)
 (* Islem protokolu:
    - DragUnloadRequest / DragLoadRequest Done veya Error gelene kadar TRUE'dur.
-     Worker istek FALSE olunca Done'u temizler; Busy fiziki islem ve commit
-     bitene kadar TRUE'dur. Normal ve gecici istekler ayni anda calistirilmaz.
-   - DragOldIndex, DragDrawer, DragSlot, DragPunchSnapshot ve DragOperationSeq
-     istek boyunca sabittir. DragTargetProgramZ, ZOffset ve PunchHoleOffset
+     Worker istek FALSE olunca Done ve Error'u temizler. Normal ve gecici
+     istekler ayni anda calistirilmaz.
+   - RlcDrag_OldIndex, RlcDrag_Drawer, RlcDrag_Slot, RlcDrag_PunchSnapshot ve RlcDrag_OperationSeq
+     istek boyunca sabittir. RlcDrag_TargetProgramZ, ZOffset ve PunchHoleOffset
      eklenmemis program merkezidir.
    - Unload worker Done'dan once PFields_Old satirini bosaltir, PunchUsed'i
      FALSE yapar ve fiziksel sayaci gunceller. Keep listesi korunur.
-     DragUnloadPermanent TRUE ise asıl unload listesi satirini Relocate siler.
+     RlcDrag_UnloadPermanent TRUE ise asıl unload listesi satirini Relocate siler.
    - Load worker Done'dan once ayni fiziksel punch'i hedefe yukler,
      PFields_Old satirini snapshot ve yeni Z ile yazar, PunchUsed'i TRUE yapar,
      atamalari ve fiziksel sayaci gunceller. Keep listesini Relocate gunceller.
-   - Abort/hata sonrasi PlanRecoveryRequired fiziksel kontrol ve kayitlarin
-     operator tarafindan duzeltilmesini gerektirir. RecoveryConfirmed once
-     FALSE, sonra TRUE yapildiktan sonra yeni bir start kenari gerekir.
+   - Stop veya abort plani iptal eder. Operator fiziki durumu ve kayitlari
+     kontrol eder; tool programi yeniden yuklenir ve yeni cevrim baslatilir.
+     Eksenlerin merkezi durdurulmasi ve Sub FB'lerin iptali PLC'ye aittir.
    - Rotasyonlu veya rotasyon bilgisi belirsiz drag islemine izin verilmez. *)
 FUNCTION_BLOCK Punch_Relocate
 VAR_INPUT
@@ -28,9 +28,6 @@ VAR_INPUT
   TempDragUnloadError: BOOL;
   TempDragLoadDone   : BOOL;
   TempDragLoadError  : BOOL;
-  TempDragUnloadBusy : BOOL;
-  TempDragLoadBusy   : BOOL;
-  RecoveryConfirmed  : BOOL;
 END_VAR
 
 VAR_IN_OUT
@@ -43,21 +40,8 @@ VAR_OUTPUT
   RelocateBusy       : BOOL;   (* FB aktif çalışıyor *)
   RelocateError      : BOOL;   (* hata flag *)
   RelocateDone       : BOOL;   (* tüm relocate işlemleri bitti *)
-  RelocateErrorText  : STRING(120);
   DragUnloadRequest  : BOOL;
   DragLoadRequest    : BOOL;
-  DragUnloadPermanent: BOOL;
-  DragOldIndex       : INT;
-  DragUnloadListRow  : INT;    (* kalici unload icin; gecici unload'da 0 *)
-  DragDrawer         : INT;
-  DragSlot           : INT;
-  DragTargetProgramZ : LREAL;  (* nominal; ZOffset ve hole offset dahil degil *)
-  DragPunchSnapshot  : ARRAY[1..12] OF STRING(255);
-  DragOperationSeq   : INT;
-END_VAR
-
-VAR_OUTPUT RETAIN
-  PlanRecoveryRequired : BOOL := FALSE;
 END_VAR
 
 VAR RETAIN
@@ -107,6 +91,7 @@ VAR RETAIN
 END_VAR
 
 VAR
+  RelocateErrorText       : STRING(120);
   risingStart             : BOOL;
   AutoRunEnable           : BOOL;
   i                       : INT;
@@ -208,7 +193,6 @@ VAR
   PlanNumberExpValue      : INT;
   PlanOldNumericValid     : ARRAY[1..15] OF BOOL;
   PlanLoadNumericValid    : ARRAY[1..15] OF BOOL;
-  PlanRecoveryArmed       : BOOL := FALSE;
   PlanRotationBlocked     : BOOL;
   PlanExpectedPresent     : ARRAY[1..15] OF BOOL;
   PlanExpectedZText       : ARRAY[1..15] OF STRING(255);
@@ -225,12 +209,11 @@ risingStart := RelocateStartCmd AND NOT lastStartCmd;
 ZOffset := REAL_TO_LREAL(Retain_ZParameters[19]);
 
 (* ------------------------------------------------------------ *)
-(* HARD ABORT *)
+(* Stop, abort or restart during an active plan cancel the cycle. *)
 (* ------------------------------------------------------------ *)
-IF Abort_Cycle THEN
-  IF PlanCycleActive THEN
-    PlanRecoveryRequired := TRUE;
-    PlanRecoveryArmed := FALSE;
+IF Abort_Cycle OR General_Stop OR
+   (PlanCycleActive AND (NOT PlanRuntimeActive)) THEN
+  IF PlanCycleActive AND (NOT General_Stop) THEN
     General_Stop := TRUE;
   END_IF;
   PlanCycleActive := FALSE;
@@ -241,8 +224,6 @@ IF Abort_Cycle THEN
   RelocateStartAck := FALSE;
   RelocateBusy := FALSE;
   RelocateDone := FALSE;
-  RelocateError := FALSE;
-  RelocateErrorText := '';
 
   Local_Shuttle_State := Shuttle_States.SH_IDLE;
   PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_IDLE;
@@ -281,30 +262,6 @@ IF Abort_Cycle THEN
   RETURN;
 END_IF;
 
-(* Interruption requires explicit operator reconciliation before a new cycle. *)
-IF PlanCycleActive AND (NOT PlanRuntimeActive) THEN
-  PlanCycleActive := FALSE;
-  PlanRecoveryRequired := TRUE;
-  PlanRecoveryArmed := FALSE;
-  DragUnloadRequest := FALSE;
-  DragLoadRequest := FALSE;
-  RelocateBusy := FALSE;
-  RelocateDone := FALSE;
-  RelocateStartAck := FALSE;
-  RelocateError := TRUE;
-  RelocateErrorText := 'RECOVERY: physical inspection required';
-  initiated := FALSE;
-  General_Stop := TRUE;
-END_IF;
-IF PlanRecoveryRequired THEN
-  IF NOT RecoveryConfirmed THEN
-    PlanRecoveryArmed := TRUE;
-  ELSIF PlanRecoveryArmed THEN
-    PlanRecoveryRequired := FALSE;
-    PlanRecoveryArmed := FALSE;
-  END_IF;
-END_IF;
-
 (* ------------------------------------------------------------ *)
 (* SOFT RESET *)
 (* ------------------------------------------------------------ *)
@@ -322,13 +279,7 @@ END_IF;
 (* ------------------------------------------------------------ *)
 (* START *)
 (* ------------------------------------------------------------ *)
-IF risingStart AND (NOT initiated) AND PlanRecoveryRequired THEN
-  RelocateError := TRUE;
-  RelocateErrorText := 'RECOVERY: operator confirmation required';
-  RelocateBusy := FALSE;
-  RelocateDone := FALSE;
-  RelocateStartAck := FALSE;
-ELSIF risingStart AND (NOT initiated) THEN
+IF risingStart AND (NOT initiated) THEN
   RelocateStartAck := TRUE;
   RelocateBusy := TRUE;
   RelocateDone := FALSE;
@@ -995,7 +946,7 @@ ELSIF risingStart AND (NOT initiated) THEN
   END_FOR;
   PlanStartZOffset := ZOffset;
   PlanOperationIndex := 1;
-  DragOperationSeq := 0;
+  RlcDrag_OperationSeq := 0;
   DragUnloadRequest := FALSE;
   DragLoadRequest := FALSE;
   PlanStage := 10;
@@ -1019,21 +970,14 @@ END_IF;
 (* ------------------------------------------------------------ *)
 (* PAUSE behaviour *)
 (* ------------------------------------------------------------ *)
-IF PlanCycleActive AND
-   (TempDragUnloadError OR TempDragLoadError OR
-    ((PlanStage = 30) AND TempDragLoadBusy) OR
-    ((PlanStage = 40) AND TempDragUnloadBusy) OR
-    ((PlanStage = 20) AND
-     (TempDragUnloadBusy OR TempDragLoadBusy))) THEN
+IF PlanCycleActive AND (TempDragUnloadError OR TempDragLoadError) THEN
   DragUnloadRequest := FALSE;
   DragLoadRequest := FALSE;
   RelocateBusy := FALSE;
   RelocateDone := FALSE;
   RelocateStartAck := FALSE;
   RelocateError := TRUE;
-  RelocateErrorText := 'WORKER: error or concurrent motion';
-  PlanRecoveryRequired := TRUE;
-  PlanRecoveryArmed := FALSE;
+  RelocateErrorText := 'WORKER: error';
   PlanCycleActive := FALSE;
   PlanRuntimeActive := FALSE;
   PlanStage := 0;
@@ -1089,8 +1033,7 @@ IF initiated THEN
         RelocateErrorText := 'INVALID: physical state changed';
       ELSE
       IF PlanOperationIndex > PlanOperationCount THEN
-        IF (NOT TempDragUnloadBusy) AND (NOT TempDragLoadBusy) AND
-           (NOT TempDragUnloadDone) AND (NOT TempDragLoadDone) AND
+        IF (NOT TempDragUnloadDone) AND (NOT TempDragLoadDone) AND
            (NOT TempDragUnloadError) AND (NOT TempDragLoadError) THEN
           RelocateBusy := FALSE;
           RelocateDone := TRUE;
@@ -1100,8 +1043,7 @@ IF initiated THEN
           PlanRuntimeActive := FALSE;
           PlanStage := 0;
         END_IF;
-      ELSIF (NOT TempDragUnloadBusy) AND (NOT TempDragLoadBusy) AND
-            (NOT TempDragUnloadDone) AND (NOT TempDragLoadDone) AND
+      ELSIF (NOT TempDragUnloadDone) AND (NOT TempDragLoadDone) AND
             (NOT TempDragUnloadError) AND (NOT TempDragLoadError) THEN
         PlanCurrentOldIndex := PlanOperationOldIndex[PlanOperationIndex];
         IF (PlanCurrentOldIndex < 1) OR (PlanCurrentOldIndex > 15) THEN
@@ -1112,14 +1054,14 @@ IF initiated THEN
           PlanCurrentSlot := PlanSlot[PlanCurrentOldIndex];
           PlanCurrentKeepRow := PlanOldKeepRow[PlanCurrentOldIndex];
           PlanCurrentUnloadRow := PlanOldUnloadRow[PlanCurrentOldIndex];
-          DragOldIndex := PlanCurrentOldIndex;
-          DragDrawer := PlanCurrentDrawer;
-          DragSlot := PlanCurrentSlot;
-          DragUnloadListRow := PlanCurrentUnloadRow;
-          DragOperationSeq := PlanOperationIndex;
-          DragUnloadPermanent := (PlanOperationKind[PlanOperationIndex] = 3);
+          RlcDrag_OldIndex := PlanCurrentOldIndex;
+          RlcDrag_Drawer := PlanCurrentDrawer;
+          RlcDrag_Slot := PlanCurrentSlot;
+          RlcDrag_UnloadListRow := PlanCurrentUnloadRow;
+          RlcDrag_OperationSeq := PlanOperationIndex;
+          RlcDrag_UnloadPermanent := (PlanOperationKind[PlanOperationIndex] = 3);
           FOR PlanColumnIndex := 1 TO 12 DO
-            DragPunchSnapshot[PlanColumnIndex] :=
+            RlcDrag_PunchSnapshot[PlanColumnIndex] :=
               PlanSnapshot[PlanCurrentOldIndex,PlanColumnIndex];
           END_FOR;
           IF (PlanCurrentDrawer < 1) OR (PlanCurrentDrawer > 16) OR
@@ -1196,7 +1138,7 @@ IF initiated THEN
                 RelocateError := TRUE;
                 RelocateErrorText := 'INVALID: temporary keep mapping';
               ELSE
-                DragTargetProgramZ := PlanOperationPhysicalZ[PlanOperationIndex] -
+                RlcDrag_TargetProgramZ := PlanOperationPhysicalZ[PlanOperationIndex] -
                   ZOffset - REAL_TO_LREAL(PunchHoleOffset[PlanCurrentDrawer,PlanCurrentSlot]);
                 DragLoadRequest := TRUE;
                 PlanStage := 40;
@@ -1223,7 +1165,7 @@ IF initiated THEN
            PunchUsed[PlanCurrentDrawer,PlanCurrentSlot] THEN
           RelocateError := TRUE;
           RelocateErrorText := 'INVALID: unload commit';
-        ELSIF DragUnloadPermanent THEN
+        ELSIF RlcDrag_UnloadPermanent THEN
           IF (PlanCurrentUnloadRow < 1) OR (PlanCurrentUnloadRow > 15) THEN
             RelocateError := TRUE;
             RelocateErrorText := 'INVALID: permanent unload row';
@@ -1267,7 +1209,7 @@ IF initiated THEN
           RelocateError := TRUE;
           RelocateErrorText := 'INVALID: temporary load commit';
         ELSIF ABS(STRING_TO_LREAL(PFields_Old[PlanCurrentOldIndex,6]) -
-                  DragTargetProgramZ) > PosEps THEN
+                  RlcDrag_TargetProgramZ) > PosEps THEN
           RelocateError := TRUE;
           RelocateErrorText := 'INVALID: temporary load target';
         ELSE
@@ -1755,8 +1697,6 @@ IF RelocateError AND PlanCycleActive THEN
   RelocateBusy := FALSE;
   RelocateDone := FALSE;
   RelocateStartAck := FALSE;
-  PlanRecoveryRequired := TRUE;
-  PlanRecoveryArmed := FALSE;
   PlanCycleActive := FALSE;
   PlanRuntimeActive := FALSE;
   PlanStage := 0;
@@ -1772,7 +1712,7 @@ lastStartCmd := RelocateStartCmd;
 (* Punch_Relocate.V13: park hedefi artik en sag punch kenarindan (Z + boy/2) hesaplanir; ilk bosluk 20 mm. Derlenmedi, makinede denenmedi.
    V12: Relocate hedef Z hesabi eklendi (max PFields/PFields_Old + 150, sonrakiler onceki boy/2 + boy/2 + 20) ve PunchHoleOffset pick/relocate Z hedeflerine eklendi. Drawer/slot indeks kontrolu eklendi. Hedef Z, Retain_ZParameters[18] limitini asarsa hata verir (start'ta nominal, hareket oncesi offsetli). Derlenmedi, makinede denenmedi. *)
 //V14. DX axis Substate updates
-(* Punch_Relocate V16: preflight physical inventory and ordered obstacle
+(* Punch_Relocate V17: preflight physical inventory and ordered obstacle
    expansion; direct pick-place, then drag unloads and reverse-order reloads.
    The drag worker changes and integration are still needed.
    This development version has not been compiled or tested on the machine. *)

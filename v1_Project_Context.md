@@ -32,10 +32,11 @@ Direct unload edilecek punch'ları sök-tak yöntemiyle abkanttan çıkarır.
 
 Drag yolu üzerinde bulunan keep punch'ları geçici olarak taşır.
 
-V16 için kararlaştırılanlar (henüz uygulanmadı):
+Relocate için kararlaştırılanlar:
 
 - State_Machine Relocate aşamasında kalır; Relocate, drag işlemleri için
-  DraggUnload ve DraggLoad'a istek verir ve ayrı Done/Error yanıtlarını bekler.
+  ayrı SubDraggUnLoad ve SubDraggLoad FB'lerine istek verir ve ayrı
+  Done/Error yanıtlarını bekler.
 - Gerektiğinde kalıcı drag unload da Relocate aşamasında yapılır; tamamlanan
   işlem ana unload akışında tekrarlanmamalıdır.
 - Drag punch'lara Relocate'in direct pick-place hareketi uygulanmaz.
@@ -46,9 +47,9 @@ V16 için kararlaştırılanlar (henüz uygulanmadı):
   kanal sınırlarıdır.
 - Hedef ve yol, tüm fiziksel punch'lar, drawer/slot sırası ve engellerle
   birlikte değerlendirilir; güvenli plan yoksa hareket başlatılmaz.
-- Hata veya abort durumunda ortak `General_Stop` kullanılacak. Kullanıcıya
-  göre PLC tarafında `General_Stop = TRUE` olduğunda `General_Start = FALSE`
-  yapılır; mevcut drag FB'leri bu koşulda pause yoluna girer.
+- Hata veya stop durumunda Relocate planı iptal edilir. Kullanıcıya göre
+  `General_Stop`, State_Machine `Cycle_Force_Stop` girişini tetikler ve
+  eksen istekleri merkezi yapı tarafından durdurulup sıfırlanır.
 
 Relocate tamamlanınca:
 
@@ -196,25 +197,54 @@ kaynak `Retain_ATCUnloadPunchList[,8]` alanını doldurmuyor. Buna karşılık
 Rotasyon bilgisinin yaşam döngüsü ve doğru kaynak, fiziksel durumla birlikte
 daha sonra incelenmeli; rotasyonlu unload güvenli kabul edilmemeli.
 
-## Punch_Relocate V16 entegrasyonu
+## Punch_Relocate V17 entegrasyonu
 
-- V16 fiziksel konumları ve engel zincirini önceden değerlendirir; direct
+- V17, V16'nın planlama algoritmasını korur: fiziksel konumları ve engel
+  zincirini önceden değerlendirir; direct
   punch'lar mevcut pick-place ile, drag punch'lar sıralı unload ve load
   worker'larıyla işlenir. Geçici park hedeflerinde gövdeler arasında 5 mm
   boşluk aranır. Planlayıcı korumacıdır; bazı uygun planları reddedebilir.
-- V6 DraggUnload ve V2 DraggLoad henüz V16'nın geçici işlem protokolünü
-  uygulamaz. Yeni worker'lar, State_Machine bağlantıları ve Keeping
-  güncellenip doğrulanmadan V16 makinede denenmemelidir.
-- Worker isteği Done/Error'a kadar tutulur. Worker Done öncesi fiziksel
-  kayıtları tamamlamalı, istek kesilince Done'ı temizlemelidir. İstek kimliği,
-  nominal hedef ve geçici/kalıcı kayıt kuralları V16 dosyasının başındadır.
-- Hata veya kesinti sonrası otomatik devam yoktur: operatör fiziksel durumu ve
-  kayıtları uzlaştırıp yeniden başlatmayı onaylamalıdır. `VAR RETAIN` ve
-  restart algılama davranışı hedef CODESYS runtime'ında ayrıca doğrulanmalıdır.
+- Mevcut DraggUnload ve DraggLoad değiştirilmez; yeni
+  `Punch_Relocate_SubDraggUnLoad` ve `Punch_Relocate_SubDraggLoad`
+  FB'leri, bağlantıları ve Keeping henüz hazırlanmadı. Entegrasyon
+  doğrulanmadan V17 makinede denenmemelidir.
+- İstek Done/Error'a kadar tutulur. Sub FB, Done öncesi fiziksel kayıtları
+  tamamlamalı; istek FALSE olunca Done/Error'u temizlemeli ve stop/iptal
+  durumunda hareket dizisini iptal etmelidir. Busy bağlantısı yoktur;
+  diğer hareket FB'lerinin eşzamanlı çalışmaması State_Machine/PLC
+  entegrasyonunun sorumluluğudur.
+- Stop/abort ve aktif plan sırasında runtime restart planı iptal eder.
+  Recovery veya onay sinyali yoktur. Operatör duruşu ve fiziksel durumu
+  kontrol eder, gerekirse yarıda kalan punch'ı ilk konumuna alıp kayıtları
+  düzeltir; tool programı yeniden yüklenir ve süreç baştan yürütülür.
+  Tamamlanan geçici unload'un fiziksel kaydı drawer durumunu yansıtır;
+  sonraki çevrimde PunchChanger normal load seçimini yapar.
+  `VAR RETAIN` ve restart algılama davranışı hedef runtime'da doğrulanmalıdır.
 - Yüksek slotta `PunchLength > 0` ve `PunchUsed = FALSE` durumu, depodaki
   bir punch'ın geçici reload'a engel olabileceği varsayımıyla reddedilir. Boş
   slotların projedeki gerçek gösterimi sonraki entegrasyonda doğrulanmalıdır.
-- Rotation değeri `'0'` dışındaki drag işlemleri V16'da reddedilir; yukarıdaki
+- Rotation değeri `'0'` dışındaki drag işlemleri V17'de reddedilir; yukarıdaki
   ertelenmiş rotasyon incelemesi tamamlanmadan bu kısıt kaldırılmamalıdır.
-- V16 geliştirme sürümüdür; CODESYS derlemesi ve bütünleşik makine denemesi
+- V17 geliştirme sürümüdür; CODESYS derlemesi ve bütünleşik makine denemesi
   yapılmamıştır.
+
+V17 ile Sub FB'ler arasındaki veri, kullanıcı tarafından tanımlanacak global
+değişkenlerden aktarılır. `Punch_Relocate` yazar; Sub FB'ler okur:
+
+```iecst
+VAR_GLOBAL
+  RlcDrag_OperationSeq    : INT;
+  RlcDrag_OldIndex        : INT;
+  RlcDrag_Drawer          : INT;
+  RlcDrag_Slot            : INT;
+  RlcDrag_UnloadPermanent : BOOL;
+  RlcDrag_UnloadListRow   : INT;
+  RlcDrag_TargetProgramZ  : LREAL;
+  RlcDrag_PunchSnapshot   : ARRAY[1..12] OF STRING(255);
+END_VAR
+```
+
+`RlcDrag_TargetProgramZ` nominal merkezdir; ZOffset ve hole offset içermez.
+`RlcDrag_OperationSeq` yalnızca o plana ait sıra numarasıdır. V17'nin yeni
+girişleri `KeepPunchMode` ve iki Sub FB'nin Done/Error sinyalleridir; yeni
+çıkışları `DragUnloadRequest` ve `DragLoadRequest`'tir.
