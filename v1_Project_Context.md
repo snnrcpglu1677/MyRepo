@@ -204,15 +204,18 @@ daha sonra incelenmeli; rotasyonlu unload güvenli kabul edilmemeli.
   punch'lar mevcut pick-place ile, drag punch'lar sıralı unload ve load
   worker'larıyla işlenir. Geçici park hedeflerinde gövdeler arasında 5 mm
   boşluk aranır. Planlayıcı korumacıdır; bazı uygun planları reddedebilir.
-- Mevcut DraggUnload ve DraggLoad değiştirilmez; yeni
-  `Punch_Relocate_SubDraggUnLoad` ve `Punch_Relocate_SubDraggLoad`
-  FB'leri, bağlantıları ve Keeping henüz hazırlanmadı. Entegrasyon
-  doğrulanmadan V17 makinede denenmemelidir.
-- İstek Done/Error'a kadar tutulur. Sub FB, Done öncesi fiziksel kayıtları
-  tamamlamalı; istek FALSE olunca Done/Error'u temizlemeli ve stop/iptal
-  durumunda hareket dizisini iptal etmelidir. Busy bağlantısı yoktur;
-  diğer hareket FB'lerinin eşzamanlı çalışmaması State_Machine/PLC
-  entegrasyonunun sorumluluğudur.
+- Mevcut DraggUnload ve DraggLoad değiştirilmez. Yeni
+  `Punch_Relocate_SubDraggUnload` geliştirme kodu hazırdır;
+  SubDraggLoad, bağlantılar ve Keeping henüz tamamlanmamıştır.
+  Entegrasyon doğrulanmadan sistem makinede denenmemelidir.
+- V17 hâlâ Done/Error temizlenene kadar yeni istek bekleyen eski protokolü
+  kullanır. SubDraggUnload ise CMD pulse ile başlar; Done/Error yeni CMD veya
+  Stop'a kadar kalır. PLC, V17 isteğinden CMD pulse üretir. İki protokol
+  şu anda uyumsuzdur: Sub FB tamamlandıktan sonra V17, yeni işlemde eski
+  Done'ın temizlenmesini ve ardından yeni Done'ı bekleyecek şekilde
+  güncellenmelidir. Pulse ve hata/stop tarama sırası PLC'de doğrulanmalıdır.
+  Busy bağlantısı yoktur; diğer hareket FB'lerinin eşzamanlı çalışmaması
+  State_Machine/PLC entegrasyonunun sorumluluğudur.
 - Stop/abort ve aktif plan sırasında runtime restart planı iptal eder.
   Recovery veya onay sinyali yoktur. Operatör duruşu ve fiziksel durumu
   kontrol eder, gerekirse yarıda kalan punch'ı ilk konumuna alıp kayıtları
@@ -248,3 +251,23 @@ END_VAR
 `RlcDrag_OperationSeq` yalnızca o plana ait sıra numarasıdır. V17'nin yeni
 girişleri `KeepPunchMode` ve iki Sub FB'nin Done/Error sinyalleridir; yeni
 çıkışları `DragUnloadRequest` ve `DragLoadRequest`'tir.
+
+### SubDraggUnload V1
+
+- `CMD` bir PLC çevrimlik pulse, `Stop` ise iptal girişidir; `Done` ve
+  `Error` çıkışları sonraki CMD veya Stop'a kadar tutulur. Stop sırasında
+  valflere dokunulmaz; eksenleri merkezi stop yapısı durdurur.
+- Punch alma Z'si snapshot program Z + ZOffset + hole offset; drawer'a
+  teslim Z'si `PunchPosition[drawer,slot]` değeridir. Veri V17'nin ön
+  doğrulamasından gelir ve CMD anında yerel olarak kopyalanır.
+- WH hazırlığı ve shuttle alma paraleldir; WH hazır ve carriage kilitli
+  olmadan Z ile teslim hareketi başlamaz. Pin1 dışarı, iki clamp OFF ve
+  açma süresi, ardından Pin2 dışarı uygulanır. Teslimde Pin2 ve Pin1 içeri,
+  iki clamp ON ve kapama süresi sonrası fiziksel kayıtlar güncellenir.
+- Rotasyonlu punch reddedilir; RotArm yalnızca V6 başlangıç/hazır akışını
+  yürütür. Kalıcı unload liste satırını V17 temizler; keep kaydı korunur.
+- Stop veya hata yarıda kesilen fiziksel hareketi geri almaz. Teslim
+  ile kayıt güncellemesi arasındaki kesintide operatör fiziksel düzeni ve
+  kayıtları kontrol etmelidir. Error PLC tarafından görülüp merkezi stop
+  uygulanmalıdır; Error ve Stop tarama sırası entegrasyonda doğrulanmalıdır.
+- CODESYS derlemesi, eksen/valf entegrasyonu ve gerçek makine testi yapılmadı.
