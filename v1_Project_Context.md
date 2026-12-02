@@ -205,15 +205,16 @@ daha sonra incelenmeli; rotasyonlu unload güvenli kabul edilmemeli.
   worker'larıyla işlenir. Geçici park hedeflerinde gövdeler arasında 5 mm
   boşluk aranır. Planlayıcı korumacıdır; bazı uygun planları reddedebilir.
 - Mevcut DraggUnload ve DraggLoad değiştirilmez. Yeni
-  `Punch_Relocate_SubDraggUnload` geliştirme kodu hazırdır;
-  SubDraggLoad, bağlantılar ve Keeping henüz tamamlanmamıştır.
+  `Punch_Relocate_SubDraggUnload` ve `Punch_Relocate_SubDraggLoad`
+  geliştirme kodları hazırdır; bağlantılar ve Keeping henüz tamamlanmamıştır.
   Entegrasyon doğrulanmadan sistem makinede denenmemelidir.
 - V17 hâlâ Done/Error temizlenene kadar yeni istek bekleyen eski protokolü
-  kullanır. SubDraggUnload ise CMD pulse ile başlar; Done/Error yeni CMD veya
-  Stop'a kadar kalır. PLC, V17 isteğinden CMD pulse üretir. İki protokol
-  şu anda uyumsuzdur: Sub FB tamamlandıktan sonra V17, yeni işlemde eski
-  Done'ın temizlenmesini ve ardından yeni Done'ı bekleyecek şekilde
-  güncellenmelidir. Pulse ve hata/stop tarama sırası PLC'de doğrulanmalıdır.
+  kullanır. Sub FB'ler CMD pulse ile başlar; Done/Error yeni CMD veya Stop'a
+  kadar kalır. PLC request'ten CMD pulse, Done'dan Relocate girişine pulse
+  üretir; Error doğrudan seviye olarak bağlanır. V17 pause iken Done pulse'ı
+  kaybedebilir; her iki Done olayı pause sırasında da saklanıp işlenmelidir.
+  Bu V17 güncellemesi henüz yapılmamıştır. Pulse ve hata/stop tarama sırası
+  PLC'de doğrulanmalıdır.
   Busy bağlantısı yoktur; diğer hareket FB'lerinin eşzamanlı çalışmaması
   State_Machine/PLC entegrasyonunun sorumluluğudur.
 - Stop/abort ve aktif plan sırasında runtime restart planı iptal eder.
@@ -270,4 +271,22 @@ girişleri `KeepPunchMode` ve iki Sub FB'nin Done/Error sinyalleridir; yeni
   ile kayıt güncellemesi arasındaki kesintide operatör fiziksel düzeni ve
   kayıtları kontrol etmelidir. Error PLC tarafından görülüp merkezi stop
   uygulanmalıdır; Error ve Stop tarama sırası entegrasyonda doğrulanmalıdır.
+- CODESYS derlemesi, eksen/valf entegrasyonu ve gerçek makine testi yapılmadı.
+
+### SubDraggLoad V1
+
+- CMD/Stop/Done/Error davranışı SubDraggUnload ile aynıdır. Rotasyonlu
+  punch reddedilir; WH hazırlanırken pinler içeri alınır ve Z/DR alma
+  hareketinden önce RotArm hazır olması beklenir.
+- Drawer alma konumu `PunchPosition[drawer,slot]`; pres hedefi
+  `RlcDrag_TargetProgramZ + ZOffset + PunchHoleOffset[drawer,slot]` değeridir.
+  Hedef program Z ve punch snapshot'ı CMD anında yerel olarak alınır.
+- WH hazır ve kilitliyken DX hizalanır; Pin1 ve Pin2 dışarı çıkar. Pin2
+  sensörü geldiğinde `PunchUsed` TRUE yapılır. İki clamp OFF ve açma
+  süresi sonrası punch Z/DR ile hedefe taşınır. Pin2 içeri, iki clamp ON,
+  kapanma süresi ve iki clamp OK, ardından Pin1 içeri ve DX güvenli konum
+  sonrasında `PFields_Old`, atamalar ve sayaç güncellenip Done verilir.
+- Drawer'dan alma ve pres kayıtları arasında Stop gelirse `PunchUsed` TRUE
+  iken `PFields_Old` boş kalabilir; operatör fiziksel durumu ve kayıtları
+  kontrol etmeden yeni çevrim başlatılmamalıdır.
 - CODESYS derlemesi, eksen/valf entegrasyonu ve gerçek makine testi yapılmadı.
