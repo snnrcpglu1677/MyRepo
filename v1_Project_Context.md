@@ -44,6 +44,9 @@ V16 için kararlaştırılanlar (henüz uygulanmadı):
 - Ara park için alt Z sınırı `Retain_ZParameters[9]` olarak alınır.
 - Hedef ve yol, tüm fiziksel punch'lar, drawer/slot sırası ve engellerle
   birlikte değerlendirilir; güvenli plan yoksa hareket başlatılmaz.
+- Hata veya abort durumunda ortak `General_Stop` kullanılacak. Kullanıcıya
+  göre PLC tarafında `General_Stop = TRUE` olduğunda `General_Start = FALSE`
+  yapılır; mevcut drag FB'leri bu koşulda pause yoluna girer.
 
 Relocate tamamlanınca:
 
