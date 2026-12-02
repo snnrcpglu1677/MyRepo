@@ -168,3 +168,12 @@ END_IF;
 - `PFields_Old` işlem sırasındaki güncel fiziksel durum olarak kullanılmalı.
 - Punch_Keeping çakışma analizi `PFields_Old` obstacle'larını da görmeli.
 - Drag-load ile gelen punch'lar Punch_Keeping sırasında sabit engel kabul edilmeli.
+
+## Sonra incelenecek: drag unload rotasyonu
+
+Rotasyon algoritmaları henüz denenmedi. `Punch_DraggUnload` V6 rotasyon
+kararını `Retain_ATCDragPunchList[,8]` üzerinden veriyor; PunchChanger V14
+kaynak `Retain_ATCUnloadPunchList[,8]` alanını doldurmuyor. Buna karşılık
+`Retain_UnloadPunchList[,8]`, `PFields_Old[,8]` alanından kopyalanıyor.
+Rotasyon bilgisinin yaşam döngüsü ve doğru kaynak, fiziksel durumla birlikte
+daha sonra incelenmeli; rotasyonlu unload güvenli kabul edilmemeli.
