@@ -32,6 +32,19 @@ Direct unload edilecek punch'ları sök-tak yöntemiyle abkanttan çıkarır.
 
 Drag yolu üzerinde bulunan keep punch'ları geçici olarak taşır.
 
+V16 için kararlaştırılanlar (henüz uygulanmadı):
+
+- State_Machine Relocate aşamasında kalır; Relocate, drag işlemleri için
+  DraggUnload ve DraggLoad'a istek verir ve ayrı Done/Error yanıtlarını bekler.
+- Gerektiğinde kalıcı drag unload da Relocate aşamasında yapılır; tamamlanan
+  işlem ana unload akışında tekrarlanmamalıdır.
+- Drag punch'lara Relocate'in direct pick-place hareketi uygulanmaz.
+- Ara parkta punch gövdeleri arasında en az 5 mm boşluk bırakılır.
+  Başlangıçta bitişik punch'ların birbirinden uzaklaşması mümkündür.
+- Ara park için alt Z sınırı `Retain_ZParameters[9]` olarak alınır.
+- Hedef ve yol, tüm fiziksel punch'lar, drawer/slot sırası ve engellerle
+  birlikte değerlendirilir; güvenli plan yoksa hareket başlatılmaz.
+
 Relocate tamamlanınca:
 
 - `PFields_Old` güncellenir.
