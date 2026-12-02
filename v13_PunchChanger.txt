@@ -9,6 +9,7 @@ END_VAR
 VAR_OUTPUT RETAIN
   ValidityFlag   : BOOL;
   PerIndexStatus : ARRAY[1..15] OF PIndexStatus;
+  KeepPunchMode  : ARRAY[1..15] OF INT; (* keep list row: 0=unset, 1=drag, 2=direct *)
   PackageState   : PPackageState;
   NextActionHint : PNextActionHint;
 
@@ -204,6 +205,7 @@ IF Abbort THEN
 
   FOR i := 1 TO 15 DO
     PerIndexStatus[i] := PIndexStatus.SAME;
+    KeepPunchMode[i] := 0;
     KeepList[i] := FALSE;
     ReplaceList[i] := FALSE;
     LoadOnlyList[i] := FALSE;
@@ -267,6 +269,7 @@ IF Unload THEN
   oldCount := 0;
 
   FOR i := 1 TO 15 DO
+    KeepPunchMode[i] := 0;
     KeepList[i] := FALSE;
     ReplaceList[i] := FALSE;
     LoadOnlyList[i] := FALSE;
@@ -497,6 +500,7 @@ ELSIF Trigger THEN
   oldCount := 0;
 
   FOR i := 1 TO 15 DO
+    KeepPunchMode[i] := 0;
     KeepList[i] := FALSE;
     ReplaceList[i] := FALSE;
     LoadOnlyList[i] := FALSE;
@@ -1437,6 +1441,27 @@ ELSIF Trigger THEN
             END_IF;
           END_IF;
         END_FOR;
+
+        IF (SPunchDrawerNo[tmpInt] = 0) OR (SPunchIndex[tmpInt] = 0) THEN
+          FOR k := 1 TO 15 DO
+            KeepPunchMode[k] := 0;
+          END_FOR;
+          ValidityFlag := FALSE;
+          PackageState := PPackageState.INVALID;
+          NextActionHint := PNextActionHint.INVALID_ABORT;
+          Error := TRUE;
+          ErrorText := CONCAT('INVALID: keep punch drawer/slot: ', PFields_Old[i,3]);
+          Busy := FALSE;
+          Done := TRUE;
+          RETURN;
+        END_IF;
+
+        e := SPunchDrawerNo[tmpInt];
+        IF (e = 4) OR (e = 8) OR (e = 12) OR (e = 16) THEN
+          KeepPunchMode[KeepCount] := 2;
+        ELSE
+          KeepPunchMode[KeepCount] := 1;
+        END_IF;
       END_IF;
     END_FOR;
 
@@ -1573,3 +1598,5 @@ END_IF;
 
 (* PunchChanger.V12: Preserve original direct load assignments; reorder only drag
    assignments by descending Z. V11 recorded-slot unload validation is preserved. *)
+(* PunchChanger.V13: Expose keep punch mode by keep list row using recorded drawer.
+   Invalid recorded keep drawer/slot aborts classification. No motion logic changed. *)
