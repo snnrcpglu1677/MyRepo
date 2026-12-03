@@ -2,6 +2,10 @@
 
 ## Genel işlem sırası
 
+> Aşağıdaki sıra eski mimariyi anlatır. `v3_State_Machine.txt`, henüz
+> geliştirilmemiş Relocate V18 sözleşmesi için ayrı bir geliştirme sürümüdür;
+> V17 ile birlikte kullanılmamalıdır.
+
 1. PunchChanger
 2. Punch_Unloading
 3. Punch_Relocate
@@ -9,6 +13,27 @@
 5. Punch_DraggLoad
 6. Punch_Keeping
 7. Punch_Loading
+
+## State_Machine V3 ve planlanan Relocate V18
+
+- Ortak punch ve drag load/unload varsa veya ortak drag punch'ın hedef Z'si
+  değişiyorsa, direct unload sonrası Relocate çalışır. `Retain_RelocatePunchList`
+  dolu olması artık tetikleme koşulu değildir.
+- V18, `Done` vermeden önce bütün drag load/unload işlemlerini ve ortak
+  punch'ların final yerleşimlerini tamamlamalı, işlenen drag satırlarını ana
+  load/unload ve ilgili ATC listelerinden silmelidir. V3, `Done` sonrası
+  drag satırı kalırsa hata verip bekler; `Cycle_Force_Stop` hatayı temizler.
+  Final konum doğrulaması ve iki listenin eşleşmesi V18 sorumluluğundadır.
+- Başarılı Relocate sonrası `Punch_Keeping`, `Punch_DraggLoad` ve
+  `Punch_DraggUnload` tekrar çalıştırılmaz; varsa direct load ve ardından
+  bekleyen die işleri yürütülür. Ortak punch yoksa eski drag FB akışı;
+  drag işi ve drag keep hareketi yoksa mevcut Keeping akışı korunur.
+- Drag keep hareketi için mevcut/hedef Z metinleri karşılaştırılır. Eşit
+  sayının farklı yazımları gereksiz Relocate tetikleyebilir; boş değer de
+  V18 doğrulamasına yönlendirilir. Çekmece metni `4`, `8`, `12`, `16`
+  dışında ise ihtiyatlı olarak drag kabul edilir.
+- V18, Sub FB genişletmeleri, Done pulse/pause uyumu, PLC bağlantısı,
+  CODESYS derlemesi ve bütünleşik doğrulama henüz yapılmamıştır.
 
 ## FB görevleri
 
