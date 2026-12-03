@@ -40,6 +40,11 @@
   eşleştirme önce kaynakları ve hedefleri doğrulayıp snapshot alarak
   tüm fiziksel kayıtları yeni program indekslerine taşır. Stop veya restart
   sırasında tamamlanmamış fiziksel hareketler otomatik telafi edilmez.
+- PunchChanger'daki `OldAssignedDrawer/Slot` yerel dizileri, aynı adlı global
+  fiziksel durum dizilerinden ayrıdır. Kullanıcının kararına göre V18
+  başlangıcında `PFields_Old` ve `PunchUsed` envanteri doğrulandıktan sonra
+  global atama dizileri `PFields_Old` kayıtlarından eşitlenecektir; kullanıcı
+  stop/restart sonrası fiziksel durumun kontrolü sorumluluğunu korur.
 - Kullanıcının doğruladığı çekmece kuralı: Aynı drag çekmecesinde yüksek
   slotta fiziksel punch varsa düşük slot için hem alma hem bırakma yolu
   kapalıdır. `PunchLength > 0` ve `PunchUsed = FALSE`, o slotta fiziksel
