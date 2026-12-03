@@ -45,6 +45,12 @@
   başlangıcında `PFields_Old` ve `PunchUsed` envanteri doğrulandıktan sonra
   global atama dizileri `PFields_Old` kayıtlarından eşitlenecektir; kullanıcı
   stop/restart sonrası fiziksel durumun kontrolü sorumluluğunu korur.
+- Kullanıcıya göre `Current_Punch_Count`, Relocate başlangıcında dolu
+  `PFields_Old` satırlarının sayısına eşit olmalıdır. Hatalı envanterde
+  global atamalar eşitlenmeden ve hareket başlamadan hata verilmelidir.
+- Kullanıcı, Relocate, Sub FB'ler ve request/Done P-trigger'larının aynı
+  çevrimsel PLC task içinde çalıştığını doğruladı. Bu, darbenin diğer
+  task'lara taşınması sorununu çözmez; PLC çağrı sırası ayrıca doğrulanmalıdır.
 - Kullanıcının doğruladığı çekmece kuralı: Aynı drag çekmecesinde yüksek
   slotta fiziksel punch varsa düşük slot için hem alma hem bırakma yolu
   kapalıdır. `PunchLength > 0` ve `PunchUsed = FALSE`, o slotta fiziksel
