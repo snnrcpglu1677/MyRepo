@@ -280,8 +280,8 @@ VAR
   j                       : INT;
   k                       : INT;
   d                       : INT;
-  s                       : INT;
-  r                       : INT;
+  p                       : INT;
+  l                       : INT;
 END_VAR
 
 (* ------------------------------------------------------------ *)
@@ -731,21 +731,21 @@ FOR i := 1 TO 15 DO
     END_FOR;
     VSnapshot[i,12] := INT_TO_STRING(i);
     d := VDrawer[i];
-    s := VSlot[i];
-    IF (d < 1) OR (d > 16) OR (s < 1) OR (s > 15) THEN
+    p := VSlot[i];
+    IF (d < 1) OR (d > 16) OR (p < 1) OR (p > 15) THEN
       VMapValid := FALSE;
     ELSE
       VDirect[i] := (d = 4) OR (d = 8) OR (d = 12) OR (d = 16);
       VKeepRow[i] := PlanOldKeepRow[i];
       IF VKeepRow[i] > 0 THEN
-        r := VKeepRow[i];
-        IF r > 15 THEN
+        l := VKeepRow[i];
+        IF l > 15 THEN
           VMapValid := FALSE;
         ELSE
-          IF NOT PlanKeepNumericValid[r] THEN
+          IF NOT PlanKeepNumericValid[l] THEN
             VMapValid := FALSE;
           ELSE
-          VText := Retain_KeepPunchListNew[r,12];
+          VText := Retain_KeepPunchListNew[l,12];
           VIntValid := (LEN(VText) > 0) AND (LEN(VText) <= 2);
           VTarget := 0;
           IF VIntValid THEN
@@ -770,19 +770,19 @@ FOR i := 1 TO 15 DO
               VFinalRow[i] := VTarget;
               FOR j := 1 TO 9 DO
                 IF (j = 3) OR (j = 6) OR (j = 7) OR (j = 8) OR (j = 9) THEN
-                  IF Retain_KeepPunchListNew[r,j] <> PFields[VTarget,j] THEN
+                  IF Retain_KeepPunchListNew[l,j] <> PFields[VTarget,j] THEN
                     VMapValid := FALSE;
                   END_IF;
                 END_IF;
               END_FOR;
-              IF (Retain_KeepPunchListNew[r,3] <> PFields_Old[i,3]) OR
-                 (Retain_KeepPunchListNew[r,8] <> PFields_Old[i,8]) OR
-                 (Retain_KeepPunchListNew[r,9] <> PFields_Old[i,9]) OR
-                 (ABS(STRING_TO_LREAL(Retain_KeepPunchListNew[r,7]) - VWidth[i]) > VEps) THEN
+              IF (Retain_KeepPunchListNew[l,3] <> PFields_Old[i,3]) OR
+                 (Retain_KeepPunchListNew[l,8] <> PFields_Old[i,8]) OR
+                 (Retain_KeepPunchListNew[l,9] <> PFields_Old[i,9]) OR
+                 (ABS(STRING_TO_LREAL(Retain_KeepPunchListNew[l,7]) - VWidth[i]) > VEps) THEN
                 VMapValid := FALSE;
               END_IF;
-              VFinalZ[i] := STRING_TO_LREAL(Retain_KeepPunchListNew[r,6]) +
-                ZOffset + REAL_TO_LREAL(PunchHoleOffset[d,s]);
+              VFinalZ[i] := STRING_TO_LREAL(Retain_KeepPunchListNew[l,6]) +
+                ZOffset + REAL_TO_LREAL(PunchHoleOffset[d,p]);
             END_IF;
           END_IF;
           END_IF;
@@ -796,12 +796,12 @@ FOR i := 1 TO 15 DO
   END_IF;
 END_FOR;
 
-FOR r := 1 TO 15 DO
-  IF Retain_LoadPunchList[r,3] <> '' THEN
-    i := 15 + r;
+FOR l := 1 TO 15 DO
+  IF Retain_LoadPunchList[l,3] <> '' THEN
+    i := 15 + l;
     VIntValid := TRUE;
     FOR VField := 1 TO 3 DO
-      VText := Retain_LoadPunchList[r,9 + VField];
+      VText := Retain_LoadPunchList[l,9 + VField];
       VNumber := 0;
       IF (LEN(VText) < 1) OR (LEN(VText) > 2) THEN
         VIntValid := FALSE;
@@ -821,10 +821,10 @@ FOR r := 1 TO 15 DO
       VMapInts[VField] := VNumber;
     END_FOR;
     d := VMapInts[1];
-    s := VMapInts[2];
+    p := VMapInts[2];
     VTarget := VMapInts[3];
-    IF (NOT VIntValid) OR (d > 16) OR (s > 15) OR
-       (VTarget > 15) OR (NOT PlanLoadNumericValid[r]) THEN
+    IF (NOT VIntValid) OR (d > 16) OR (p > 15) OR
+       (VTarget > 15) OR (NOT PlanLoadNumericValid[l]) THEN
       VMapValid := FALSE;
     ELSE
           IF VTargetTaken[VTarget] THEN
@@ -832,32 +832,32 @@ FOR r := 1 TO 15 DO
           ELSE
             VTargetTaken[VTarget] := TRUE;
             VDrawer[i] := d;
-            VSlot[i] := s;
+            VSlot[i] := p;
             VDirect[i] := (d = 4) OR (d = 8) OR (d = 12) OR (d = 16);
             VFinalPresent[i] := TRUE;
             VFinalRow[i] := VTarget;
-            VLoadRow[i] := r;
-            IF (VDirect[i] AND (Retain_LoadPunchList[r,2] <> '0')) OR
-               ((NOT VDirect[i]) AND (Retain_LoadPunchList[r,2] <> '1')) OR
-               (Retain_ATCLoadPunchList[r,1] <> Retain_LoadPunchList[r,3]) OR
-               (Retain_ATCLoadPunchList[r,2] <> INT_TO_STRING(d)) OR
-               (Retain_ATCLoadPunchList[r,3] <> INT_TO_STRING(s)) OR
-               (Retain_ATCLoadPunchList[r,12] <> INT_TO_STRING(VTarget)) OR
-               (pDrawerName[d] <> Retain_LoadPunchList[r,3]) THEN
+            VLoadRow[i] := l;
+            IF (VDirect[i] AND (Retain_LoadPunchList[l,2] <> '0')) OR
+               ((NOT VDirect[i]) AND (Retain_LoadPunchList[l,2] <> '1')) OR
+               (Retain_ATCLoadPunchList[l,1] <> Retain_LoadPunchList[l,3]) OR
+               (Retain_ATCLoadPunchList[l,2] <> INT_TO_STRING(d)) OR
+               (Retain_ATCLoadPunchList[l,3] <> INT_TO_STRING(p)) OR
+               (Retain_ATCLoadPunchList[l,12] <> INT_TO_STRING(VTarget)) OR
+               (pDrawerName[d] <> Retain_LoadPunchList[l,3]) THEN
               VMapValid := FALSE;
             END_IF;
             FOR j := 1 TO 9 DO
               IF (j = 3) OR (j = 6) OR (j = 7) OR (j = 8) OR (j = 9) THEN
-                IF Retain_LoadPunchList[r,j] <> PFields[VTarget,j] THEN
+                IF Retain_LoadPunchList[l,j] <> PFields[VTarget,j] THEN
                   VMapValid := FALSE;
                 END_IF;
               END_IF;
             END_FOR;
-            VWidth[i] := STRING_TO_LREAL(Retain_LoadPunchList[r,7]);
-            VFinalZ[i] := STRING_TO_LREAL(Retain_LoadPunchList[r,6]) +
-              ZOffset + REAL_TO_LREAL(PunchHoleOffset[d,s]);
+            VWidth[i] := STRING_TO_LREAL(Retain_LoadPunchList[l,7]);
+            VFinalZ[i] := STRING_TO_LREAL(Retain_LoadPunchList[l,6]) +
+              ZOffset + REAL_TO_LREAL(PunchHoleOffset[d,p]);
             FOR j := 1 TO 12 DO
-              VSnapshot[i,j] := Retain_LoadPunchList[r,j];
+              VSnapshot[i,j] := Retain_LoadPunchList[l,j];
             END_FOR;
       END_IF;
     END_IF;
@@ -1210,9 +1210,9 @@ END_IF;
 
   PhysicalPunchCount := 0;
   FOR d := 1 TO 16 DO
-    FOR s := 1 TO 15 DO
-      VExpectedUsed[d,s] := FALSE;
-      VStartLength[d,s] := REAL_TO_LREAL(PunchLength[d,s]);
+    FOR p := 1 TO 15 DO
+      VExpectedUsed[d,p] := FALSE;
+      VStartLength[d,p] := REAL_TO_LREAL(PunchLength[d,p]);
     END_FOR;
   END_FOR;
   FOR i := 1 TO 15 DO
@@ -1240,8 +1240,8 @@ END_IF;
     END_FOR;
   END_FOR;
   FOR d := 1 TO 16 DO
-    FOR s := 1 TO 15 DO
-      IF PunchUsed[d,s] <> VExpectedUsed[d,s] THEN
+    FOR p := 1 TO 15 DO
+      IF PunchUsed[d,p] <> VExpectedUsed[d,p] THEN
         PlanValid := FALSE;
         RelocateErrorText := 'INVALID: untracked punch inventory';
       END_IF;
@@ -1250,12 +1250,12 @@ END_IF;
   FOR i := 1 TO 30 DO
     IF VOldPresent[i] OR VFinalPresent[i] THEN
       d := VDrawer[i];
-      s := VSlot[i];
-      IF (d >= 1) AND (d <= 16) AND (s >= 1) AND (s <= 15) THEN
-        VHoleOffset[i] := REAL_TO_LREAL(PunchHoleOffset[d,s]);
-        VConfigLength[i] := REAL_TO_LREAL(PunchLength[d,s]);
-        VConfigHorn[i] := REAL_TO_LREAL(PunchHorn[d,s]);
-        VDrawerPosition[i] := REAL_TO_LREAL(PunchPosition[d,s]);
+      p := VSlot[i];
+      IF (d >= 1) AND (d <= 16) AND (p >= 1) AND (p <= 15) THEN
+        VHoleOffset[i] := REAL_TO_LREAL(PunchHoleOffset[d,p]);
+        VConfigLength[i] := REAL_TO_LREAL(PunchLength[d,p]);
+        VConfigHorn[i] := REAL_TO_LREAL(PunchHorn[d,p]);
+        VDrawerPosition[i] := REAL_TO_LREAL(PunchPosition[d,p]);
         IF PlanValid THEN
           IF (ABS(VConfigLength[i] - VWidth[i]) > VEps) OR
              (ABS(VConfigHorn[i] - STRING_TO_LREAL(VSnapshot[i,9])) > VEps) THEN
@@ -1270,24 +1270,24 @@ END_IF;
       END_IF;
     END_IF;
   END_FOR;
-  FOR r := 1 TO 15 DO
-    VRelocateMap[r] := 0;
-    IF Retain_RelocatePunchList[r,3] <> '' THEN
+  FOR l := 1 TO 15 DO
+    VRelocateMap[l] := 0;
+    IF Retain_RelocatePunchList[l,3] <> '' THEN
       FOR i := 1 TO 15 DO
         IF (VKeepRow[i] > 0) AND
-           (Retain_RelocatePunchList[r,12] = INT_TO_STRING(i)) AND
-           (Retain_RelocatePunchList[r,3] = PFields_Old[i,3]) AND
-           (Retain_RelocatePunchList[r,10] = PFields_Old[i,10]) AND
-           (Retain_RelocatePunchList[r,11] = PFields_Old[i,11]) THEN
-          VRelocateMap[r] := i;
+           (Retain_RelocatePunchList[l,12] = INT_TO_STRING(i)) AND
+           (Retain_RelocatePunchList[l,3] = PFields_Old[i,3]) AND
+           (Retain_RelocatePunchList[l,10] = PFields_Old[i,10]) AND
+           (Retain_RelocatePunchList[l,11] = PFields_Old[i,11]) THEN
+          VRelocateMap[l] := i;
         END_IF;
       END_FOR;
-      IF VRelocateMap[r] = 0 THEN
+      IF VRelocateMap[l] = 0 THEN
         PlanValid := FALSE;
         RelocateErrorText := 'INVALID: relocate list mapping';
       ELSE
-        FOR j := 1 TO r - 1 DO
-          IF VRelocateMap[j] = VRelocateMap[r] THEN
+        FOR j := 1 TO l - 1 DO
+          IF VRelocateMap[j] = VRelocateMap[l] THEN
             PlanValid := FALSE;
             RelocateErrorText := 'INVALID: duplicate relocate row';
           END_IF;
@@ -1368,8 +1368,8 @@ IF PlanCycleActive THEN
     END_FOR;
   END_FOR;
   FOR d := 1 TO 16 DO
-    FOR s := 1 TO 15 DO
-      IF REAL_TO_LREAL(PunchLength[d,s]) <> VStartLength[d,s] THEN
+    FOR p := 1 TO 15 DO
+      IF REAL_TO_LREAL(PunchLength[d,p]) <> VStartLength[d,p] THEN
         VRuntimeValid := FALSE;
       END_IF;
     END_FOR;
@@ -1377,49 +1377,49 @@ IF PlanCycleActive THEN
   FOR i := 1 TO 30 DO
     IF VOldPresent[i] OR VFinalPresent[i] THEN
       d := VDrawer[i];
-      s := VSlot[i];
-      IF (d < 1) OR (d > 16) OR (s < 1) OR (s > 15) THEN
+      p := VSlot[i];
+      IF (d < 1) OR (d > 16) OR (p < 1) OR (p > 15) THEN
         VRuntimeValid := FALSE;
       ELSE
-        IF (REAL_TO_LREAL(PunchHoleOffset[d,s]) <> VHoleOffset[i]) OR
-           (REAL_TO_LREAL(PunchHorn[d,s]) <> VConfigHorn[i]) OR
+        IF (REAL_TO_LREAL(PunchHoleOffset[d,p]) <> VHoleOffset[i]) OR
+           (REAL_TO_LREAL(PunchHorn[d,p]) <> VConfigHorn[i]) OR
            (pDrawerName[d] <> VSnapshot[i,3]) THEN
           VRuntimeValid := FALSE;
         END_IF;
         IF NOT VDirect[i] THEN
-          IF REAL_TO_LREAL(PunchPosition[d,s]) <> VDrawerPosition[i] THEN
+          IF REAL_TO_LREAL(PunchPosition[d,p]) <> VDrawerPosition[i] THEN
             VRuntimeValid := FALSE;
           END_IF;
         END_IF;
       END_IF;
     END_IF;
   END_FOR;
-  FOR r := 1 TO 15 DO
-    IF VRelocateMap[r] > 0 THEN
-      i := VRelocateMap[r];
-      IF (Retain_RelocatePunchList[r,3] <> VSnapshot[i,3]) OR
-         (Retain_RelocatePunchList[r,10] <> INT_TO_STRING(VDrawer[i])) OR
-         (Retain_RelocatePunchList[r,11] <> INT_TO_STRING(VSlot[i])) OR
-         (Retain_RelocatePunchList[r,12] <> INT_TO_STRING(i)) THEN
+  FOR l := 1 TO 15 DO
+    IF VRelocateMap[l] > 0 THEN
+      i := VRelocateMap[l];
+      IF (Retain_RelocatePunchList[l,3] <> VSnapshot[i,3]) OR
+         (Retain_RelocatePunchList[l,10] <> INT_TO_STRING(VDrawer[i])) OR
+         (Retain_RelocatePunchList[l,11] <> INT_TO_STRING(VSlot[i])) OR
+         (Retain_RelocatePunchList[l,12] <> INT_TO_STRING(i)) THEN
         VRuntimeValid := FALSE;
       END_IF;
-    ELSIF Retain_RelocatePunchList[r,3] <> '' THEN
+    ELSIF Retain_RelocatePunchList[l,3] <> '' THEN
       VRuntimeValid := FALSE;
     END_IF;
     VRow := 0;
     FOR i := 1 TO 15 DO
-      IF VKeepRow[i] = r THEN
+      IF VKeepRow[i] = l THEN
         VRow := i;
       END_IF;
     END_FOR;
     IF VRow > 0 THEN
-      IF (Retain_KeepPunchList[r,3] <> VSnapshot[VRow,3]) OR
-         (Retain_KeepPunchList[r,10] <> INT_TO_STRING(VDrawer[VRow])) OR
-         (Retain_KeepPunchList[r,11] <> INT_TO_STRING(VSlot[VRow])) OR
-         (Retain_KeepPunchList[r,12] <> INT_TO_STRING(VRow)) THEN
+      IF (Retain_KeepPunchList[l,3] <> VSnapshot[VRow,3]) OR
+         (Retain_KeepPunchList[l,10] <> INT_TO_STRING(VDrawer[VRow])) OR
+         (Retain_KeepPunchList[l,11] <> INT_TO_STRING(VSlot[VRow])) OR
+         (Retain_KeepPunchList[l,12] <> INT_TO_STRING(VRow)) THEN
         VRuntimeValid := FALSE;
       END_IF;
-    ELSIF Retain_KeepPunchList[r,3] <> '' THEN
+    ELSIF Retain_KeepPunchList[l,3] <> '' THEN
       VRuntimeValid := FALSE;
     END_IF;
   END_FOR;
@@ -1484,9 +1484,9 @@ IF initiated THEN
         (REAL_TO_LREAL(Retain_ZParameters[18]) = VUpper);
       VObservedCount := 0;
       FOR d := 1 TO 16 DO
-        FOR s := 1 TO 15 DO
-          VExpectedUsed[d,s] := FALSE;
-          IF PunchLength[d,s] <> VStartLength[d,s] THEN
+        FOR p := 1 TO 15 DO
+          VExpectedUsed[d,p] := FALSE;
+          IF PunchLength[d,p] <> VStartLength[d,p] THEN
             VRuntimeValid := FALSE;
           END_IF;
         END_FOR;
@@ -1502,17 +1502,17 @@ IF initiated THEN
       FOR i := 1 TO 30 DO
         IF VOldPresent[i] OR VFinalPresent[i] THEN
           d := VDrawer[i];
-          s := VSlot[i];
-          IF (d < 1) OR (d > 16) OR (s < 1) OR (s > 15) THEN
+          p := VSlot[i];
+          IF (d < 1) OR (d > 16) OR (p < 1) OR (p > 15) THEN
             VRuntimeValid := FALSE;
           ELSE
-            IF (REAL_TO_LREAL(PunchHoleOffset[d,s]) <> VHoleOffset[i]) OR
-               (PunchLength[d,s] <> VConfigLength[i]) OR
+            IF (REAL_TO_LREAL(PunchHoleOffset[d,p]) <> VHoleOffset[i]) OR
+               (PunchLength[d,p] <> VConfigLength[i]) OR
                (pDrawerName[d] <> VSnapshot[i,3]) THEN
               VRuntimeValid := FALSE;
             END_IF;
             IF NOT VDirect[i] THEN
-              IF (REAL_TO_LREAL(PunchPosition[d,s]) <> VDrawerPosition[i]) OR
+              IF (REAL_TO_LREAL(PunchPosition[d,p]) <> VDrawerPosition[i]) OR
                  (VDrawerPosition[i] > VLower) THEN
                 VRuntimeValid := FALSE;
               END_IF;
@@ -1526,7 +1526,7 @@ IF initiated THEN
                   VRuntimeValid := FALSE;
                 END_IF;
                 VSeenRow[VRow] := TRUE;
-                VExpectedUsed[d,s] := TRUE;
+                VExpectedUsed[d,p] := TRUE;
                 VObservedCount := VObservedCount + 1;
                 FOR j := 1 TO 11 DO
                   IF (j = 3) OR (j = 6) OR (j = 7) OR
@@ -1536,12 +1536,12 @@ IF initiated THEN
                     END_IF;
                   END_IF;
                 END_FOR;
-                IF (NOT PunchUsed[d,s]) OR
-                   (OldAssignedDrawer[VRow] <> d) OR (OldAssignedSlot[VRow] <> s) THEN
+                IF (NOT PunchUsed[d,p]) OR
+                   (OldAssignedDrawer[VRow] <> d) OR (OldAssignedSlot[VRow] <> p) THEN
                   VRuntimeValid := FALSE;
                 END_IF;
               END_IF;
-            ELSIF PunchUsed[d,s] THEN
+            ELSIF PunchUsed[d,p] THEN
               VRuntimeValid := FALSE;
             END_IF;
           END_IF;
@@ -1558,8 +1558,8 @@ IF initiated THEN
             END_IF;
           END_FOR;
           FOR d := 1 TO 16 DO
-            FOR s := 1 TO 15 DO
-              IF PunchUsed[d,s] <> VExpectedUsed[d,s] THEN
+            FOR p := 1 TO 15 DO
+              IF PunchUsed[d,p] <> VExpectedUsed[d,p] THEN
                 VRuntimeValid := FALSE;
               END_IF;
             END_FOR;
@@ -1581,7 +1581,7 @@ IF initiated THEN
           RelocateErrorText := 'INVALID: V18 operation tool';
         ELSE
           d := VDrawer[VWorkingTool];
-          s := VSlot[VWorkingTool];
+          p := VSlot[VWorkingTool];
           VWorkingRow := VCurrentRow[VWorkingTool];
           CASE VOpKind[PlanOperationIndex] OF
             1, 5:
@@ -1608,7 +1608,7 @@ IF initiated THEN
                 RelocateError := TRUE;
                 RelocateErrorText := 'INVALID: V18 unload operation';
               ELSE
-                FOR k := s + 1 TO 15 DO
+                FOR k := p + 1 TO 15 DO
                   IF (PunchLength[d,k] > 0.0) AND (NOT PunchUsed[d,k]) THEN
                     RelocateError := TRUE;
                     RelocateErrorText := 'INVALID: unload drawer blocked';
@@ -1617,7 +1617,7 @@ IF initiated THEN
                 IF NOT RelocateError THEN
                   RlcDrag_OldIndex := VWorkingRow;
                   RlcDrag_Drawer := d;
-                  RlcDrag_Slot := s;
+                  RlcDrag_Slot := p;
                   RlcDrag_OperationSeq := PlanOperationIndex;
                   RlcDrag_UnloadPermanent := (VOpKind[PlanOperationIndex] = 3);
                   RlcDrag_UnloadListRow := 0;
@@ -1633,11 +1633,11 @@ IF initiated THEN
                 END_IF;
               END_IF;
             4:
-              IF VDirect[VWorkingTool] OR (VWorkingRow <> 0) OR PunchUsed[d,s] THEN
+              IF VDirect[VWorkingTool] OR (VWorkingRow <> 0) OR PunchUsed[d,p] THEN
                 RelocateError := TRUE;
                 RelocateErrorText := 'INVALID: V18 load operation';
               ELSE
-                FOR k := s + 1 TO 15 DO
+                FOR k := p + 1 TO 15 DO
                   IF (PunchLength[d,k] > 0.0) AND (NOT PunchUsed[d,k]) THEN
                     RelocateError := TRUE;
                     RelocateErrorText := 'INVALID: load drawer blocked';
@@ -1656,7 +1656,7 @@ IF initiated THEN
                 IF NOT RelocateError THEN
                   RlcDrag_OldIndex := VWorkingRow;
                   RlcDrag_Drawer := d;
-                  RlcDrag_Slot := s;
+                  RlcDrag_Slot := p;
                   RlcDrag_OperationSeq := PlanOperationIndex;
                   RlcDrag_TargetProgramZ := VOpZ[PlanOperationIndex] -
                     ZOffset - VHoleOffset[VWorkingTool];
@@ -1683,13 +1683,13 @@ IF initiated THEN
         PendingUnloadDone := FALSE;
         DragUnloadRequest := FALSE;
         d := VDrawer[VWorkingTool];
-        s := VSlot[VWorkingTool];
+        p := VSlot[VWorkingTool];
         FOR j := 1 TO 12 DO
           IF PFields_Old[VWorkingRow,j] <> '' THEN
             RelocateError := TRUE;
           END_IF;
         END_FOR;
-        IF PunchUsed[d,s] OR (OldAssignedDrawer[VWorkingRow] <> 0) OR
+        IF PunchUsed[d,p] OR (OldAssignedDrawer[VWorkingRow] <> 0) OR
            (OldAssignedSlot[VWorkingRow] <> 0) OR
            (Current_Punch_Count <> VObservedCount - 1) THEN
           RelocateError := TRUE;
@@ -1697,25 +1697,25 @@ IF initiated THEN
         IF RelocateError THEN
           RelocateErrorText := 'INVALID: V18 unload commit';
         ELSIF RlcDrag_UnloadPermanent THEN
-          r := RlcDrag_UnloadListRow;
-          IF (r < 1) OR (r > 15) THEN
+          l := RlcDrag_UnloadListRow;
+          IF (l < 1) OR (l > 15) THEN
             RelocateError := TRUE;
           ELSE
-            IF (Retain_UnloadPunchList[r,12] <> INT_TO_STRING(VWorkingRow)) OR
-               (Retain_UnloadPunchList[r,3] <> VSnapshot[VWorkingTool,3]) OR
-               (Retain_UnloadPunchList[r,10] <> INT_TO_STRING(d)) OR
-               (Retain_UnloadPunchList[r,11] <> INT_TO_STRING(s)) OR
-               (Retain_ATCUnloadPunchList[r,1] <> VSnapshot[VWorkingTool,3]) OR
-               (Retain_ATCUnloadPunchList[r,2] <> INT_TO_STRING(d)) OR
-               (Retain_ATCUnloadPunchList[r,3] <> INT_TO_STRING(s)) OR
-               (Retain_ATCUnloadPunchList[r,12] <> INT_TO_STRING(VWorkingRow)) THEN
+            IF (Retain_UnloadPunchList[l,12] <> INT_TO_STRING(VWorkingRow)) OR
+               (Retain_UnloadPunchList[l,3] <> VSnapshot[VWorkingTool,3]) OR
+               (Retain_UnloadPunchList[l,10] <> INT_TO_STRING(d)) OR
+               (Retain_UnloadPunchList[l,11] <> INT_TO_STRING(p)) OR
+               (Retain_ATCUnloadPunchList[l,1] <> VSnapshot[VWorkingTool,3]) OR
+               (Retain_ATCUnloadPunchList[l,2] <> INT_TO_STRING(d)) OR
+               (Retain_ATCUnloadPunchList[l,3] <> INT_TO_STRING(p)) OR
+               (Retain_ATCUnloadPunchList[l,12] <> INT_TO_STRING(VWorkingRow)) THEN
               RelocateError := TRUE;
             ELSE
               FOR j := 1 TO 12 DO
-                Retain_UnloadPunchList[r,j] := '';
-                Retain_ATCUnloadPunchList[r,j] := '';
-                VUnloadSnapshot[r,j] := '';
-                VATCUnloadSnapshot[r,j] := '';
+                Retain_UnloadPunchList[l,j] := '';
+                Retain_ATCUnloadPunchList[l,j] := '';
+                VUnloadSnapshot[l,j] := '';
+                VATCUnloadSnapshot[l,j] := '';
               END_FOR;
             END_IF;
           END_IF;
@@ -1738,15 +1738,15 @@ IF initiated THEN
         PendingLoadDone := FALSE;
         DragLoadRequest := FALSE;
         d := VDrawer[VWorkingTool];
-        s := VSlot[VWorkingTool];
+        p := VSlot[VWorkingTool];
         IF (PFields_Old[VWorkingRow,3] <> VSnapshot[VWorkingTool,3]) OR
            (PFields_Old[VWorkingRow,7] <> VSnapshot[VWorkingTool,7]) OR
            (PFields_Old[VWorkingRow,8] <> VSnapshot[VWorkingTool,8]) OR
            (PFields_Old[VWorkingRow,9] <> VSnapshot[VWorkingTool,9]) OR
            (PFields_Old[VWorkingRow,10] <> INT_TO_STRING(d)) OR
-           (PFields_Old[VWorkingRow,11] <> INT_TO_STRING(s)) OR
-           (PFields_Old[VWorkingRow,6] = '') OR (NOT PunchUsed[d,s]) OR
-           (OldAssignedDrawer[VWorkingRow] <> d) OR (OldAssignedSlot[VWorkingRow] <> s) OR
+           (PFields_Old[VWorkingRow,11] <> INT_TO_STRING(p)) OR
+           (PFields_Old[VWorkingRow,6] = '') OR (NOT PunchUsed[d,p]) OR
+           (OldAssignedDrawer[VWorkingRow] <> d) OR (OldAssignedSlot[VWorkingRow] <> p) OR
            (Current_Punch_Count <> VObservedCount + 1) THEN
           RelocateError := TRUE;
         ELSIF ABS(STRING_TO_LREAL(PFields_Old[VWorkingRow,6]) - RlcDrag_TargetProgramZ) > VEps THEN
@@ -1755,25 +1755,25 @@ IF initiated THEN
         IF RelocateError THEN
           RelocateErrorText := 'INVALID: V18 load commit';
         ELSIF VLoadRow[VWorkingTool] > 0 THEN
-          r := VLoadRow[VWorkingTool];
-          IF (r > 15) OR (VFinalRow[VWorkingTool] < 1) OR (VFinalRow[VWorkingTool] > 15) THEN
+          l := VLoadRow[VWorkingTool];
+          IF (l > 15) OR (VFinalRow[VWorkingTool] < 1) OR (VFinalRow[VWorkingTool] > 15) THEN
             RelocateError := TRUE;
           ELSE
-            IF (Retain_LoadPunchList[r,12] <> INT_TO_STRING(VFinalRow[VWorkingTool])) OR
-               (Retain_LoadPunchList[r,3] <> VSnapshot[VWorkingTool,3]) OR
-               (Retain_LoadPunchList[r,10] <> INT_TO_STRING(d)) OR
-               (Retain_LoadPunchList[r,11] <> INT_TO_STRING(s)) OR
-               (Retain_ATCLoadPunchList[r,1] <> VSnapshot[VWorkingTool,3]) OR
-               (Retain_ATCLoadPunchList[r,2] <> INT_TO_STRING(d)) OR
-               (Retain_ATCLoadPunchList[r,3] <> INT_TO_STRING(s)) OR
-               (Retain_ATCLoadPunchList[r,12] <> INT_TO_STRING(VFinalRow[VWorkingTool])) THEN
+            IF (Retain_LoadPunchList[l,12] <> INT_TO_STRING(VFinalRow[VWorkingTool])) OR
+               (Retain_LoadPunchList[l,3] <> VSnapshot[VWorkingTool,3]) OR
+               (Retain_LoadPunchList[l,10] <> INT_TO_STRING(d)) OR
+               (Retain_LoadPunchList[l,11] <> INT_TO_STRING(p)) OR
+               (Retain_ATCLoadPunchList[l,1] <> VSnapshot[VWorkingTool,3]) OR
+               (Retain_ATCLoadPunchList[l,2] <> INT_TO_STRING(d)) OR
+               (Retain_ATCLoadPunchList[l,3] <> INT_TO_STRING(p)) OR
+               (Retain_ATCLoadPunchList[l,12] <> INT_TO_STRING(VFinalRow[VWorkingTool])) THEN
               RelocateError := TRUE;
             ELSE
               FOR j := 1 TO 12 DO
-                Retain_LoadPunchList[r,j] := '';
-                Retain_ATCLoadPunchList[r,j] := '';
-                VLoadSnapshot[r,j] := '';
-                VATCLoadSnapshot[r,j] := '';
+                Retain_LoadPunchList[l,j] := '';
+                Retain_ATCLoadPunchList[l,j] := '';
+                VLoadSnapshot[l,j] := '';
+                VATCLoadSnapshot[l,j] := '';
               END_FOR;
             END_IF;
           END_IF;
@@ -1788,9 +1788,9 @@ IF initiated THEN
           END_FOR;
           IF VKeepRow[VWorkingTool] > 0 THEN
             Retain_KeepPunchList[VKeepRow[VWorkingTool],6] := PFields_Old[VWorkingRow,6];
-            FOR r := 1 TO 15 DO
-              IF VRelocateMap[r] = VWorkingTool THEN
-                Retain_RelocatePunchList[r,6] := PFields_Old[VWorkingRow,6];
+            FOR l := 1 TO 15 DO
+              IF VRelocateMap[l] = VWorkingTool THEN
+                Retain_RelocatePunchList[l,6] := PFields_Old[VWorkingRow,6];
               END_IF;
             END_FOR;
           END_IF;
@@ -1848,15 +1848,15 @@ IF initiated THEN
           VRuntimeValid := FALSE;
         END_IF;
       END_FOR;
-      FOR r := 1 TO 15 DO
-        IF Retain_RelocatePunchList[r,3] <> '' THEN
+      FOR l := 1 TO 15 DO
+        IF Retain_RelocatePunchList[l,3] <> '' THEN
           FOR i := 1 TO 15 DO
-            IF (VKeepRow[i] > 0) AND (Retain_RelocatePunchList[r,12] = INT_TO_STRING(i)) AND
-               (Retain_RelocatePunchList[r,3] = VSnapshot[i,3]) THEN
-              VRelocateMap[r] := i;
+            IF (VKeepRow[i] > 0) AND (Retain_RelocatePunchList[l,12] = INT_TO_STRING(i)) AND
+               (Retain_RelocatePunchList[l,3] = VSnapshot[i,3]) THEN
+              VRelocateMap[l] := i;
             END_IF;
           END_FOR;
-          IF VRelocateMap[r] = 0 THEN
+          IF VRelocateMap[l] = 0 THEN
             VRuntimeValid := FALSE;
           END_IF;
         END_IF;
@@ -1874,18 +1874,18 @@ IF initiated THEN
         END_FOR;
         FOR i := 1 TO 15 DO
           IF VKeepRow[i] > 0 THEN
-            r := VKeepRow[i];
+            l := VKeepRow[i];
             VTarget := VFinalRow[i];
             FOR j := 1 TO 12 DO
-              Retain_KeepPunchList[r,j] := VFinalData[VTarget,j];
+              Retain_KeepPunchList[l,j] := VFinalData[VTarget,j];
             END_FOR;
           END_IF;
         END_FOR;
-        FOR r := 1 TO 15 DO
-          IF VRelocateMap[r] > 0 THEN
-            VTarget := VFinalRow[VRelocateMap[r]];
+        FOR l := 1 TO 15 DO
+          IF VRelocateMap[l] > 0 THEN
+            VTarget := VFinalRow[VRelocateMap[l]];
             FOR j := 1 TO 12 DO
-              Retain_RelocatePunchList[r,j] := VFinalData[VTarget,j];
+              Retain_RelocatePunchList[l,j] := VFinalData[VTarget,j];
             END_FOR;
           END_IF;
         END_FOR;
