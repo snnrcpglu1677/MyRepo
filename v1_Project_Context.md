@@ -34,6 +34,28 @@
   dışında ise ihtiyatlı olarak drag kabul edilir.
 - V18, Sub FB genişletmeleri, Done pulse/pause uyumu, PLC bağlantısı,
   CODESYS derlemesi ve bütünleşik doğrulama henüz yapılmamıştır.
+- V18 kayıt tasarımı: Her tamamlanan fiziksel harekette `PFields_Old`,
+  `PunchUsed`, `OldAssignedDrawer/Slot` ve sayaç gerçek durumu yansıtır.
+  Yeni program indeksi doluysa uygun boş satır geçici kullanılır; son
+  eşleştirme önce kaynakları ve hedefleri doğrulayıp snapshot alarak
+  tüm fiziksel kayıtları yeni program indekslerine taşır. Stop veya restart
+  sırasında tamamlanmamış fiziksel hareketler otomatik telafi edilmez.
+- Kullanıcının doğruladığı çekmece kuralı: Aynı drag çekmecesinde yüksek
+  slotta fiziksel punch varsa düşük slot için hem alma hem bırakma yolu
+  kapalıdır. `PunchLength > 0` ve `PunchUsed = FALSE`, o slotta fiziksel
+  punch bulunduğunu gösterir. V18, tüm plan boyunca anlık çekmece doluluğunu
+  simüle etmelidir; yalnızca başlangıçtaki sıralamayı kontrol etmek yetmez.
+- Kullanıcıya göre bir drag çekmecesi bire bir aynı punch'lardan oluşan
+  şarjör gibi çalışır: yükleme yüksek slotlardan başlar, geri bırakmada
+  düşük slotlar önce dolar. Örneğin slot 3 abkanttayken mevcut slot 4 de
+  abkantta olmalıdır. Bu başlangıç envanter kuralı V18'de doğrulanmalı;
+  geçerli hareket sırası bulunmazsa hiçbir hareket başlamadan hata verilmelidir.
+- `v15_PunchChanger.txt` geliştirme sürümünde aynı drag çekmecesinin keep
+  ve yeni load hedefleri birlikte sıralanır; eşdeğer fiziksel kaynakların
+  program hedefleri değişebilir, fakat çekmece/slot adresleri değiştirilmez.
+  İsim, uzunluk, horn ve rotasyon uyumsuzluğu veya hole offset sonrası ters
+  fiziksel sıra hata oluşturur. V18 birleşik sonucu tekrar doğrulamalıdır.
+  V15 henüz CODESYS'te derlenmemiş ve makine üzerinde doğrulanmamıştır.
 
 ## FB görevleri
 
