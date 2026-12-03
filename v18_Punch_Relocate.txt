@@ -1,0 +1,2403 @@
+(* Punch_Relocate V18 GELISTIRME SURUMU: MAKINEDE KULLANMAYIN.
+   PLC entegrasyonu, CODESYS derlemesi, cevrim suresi ve makine guvenligi
+   dogrulanmamistir. Rotasyonlu drag islemleri desteklenmez ve hata verir.
+   Bu sinirlamalar ve gerekli iyilestirmeler sonraki surumlere birakilmistir. *)
+(* Islem protokolu:
+   - DragUnloadRequest / DragLoadRequest Done veya Error gelene kadar TRUE'dur.
+     PLC bu isteklerden CMD P-trigger uretir. Worker Done/Error yeni CMD veya
+     Stop'a kadar tutar; Done Relocate'e P-trigger, Error seviye olarak baglanir.
+   - RlcDrag_OldIndex, RlcDrag_Drawer, RlcDrag_Slot, RlcDrag_PunchSnapshot ve RlcDrag_OperationSeq
+     istek boyunca sabittir. RlcDrag_TargetProgramZ, ZOffset ve PunchHoleOffset
+     eklenmemis program merkezidir.
+   - Unload worker Done'dan once PFields_Old satirini bosaltir, PunchUsed'i
+     FALSE yapar ve fiziksel sayaci gunceller. Keep listesi korunur.
+     RlcDrag_UnloadPermanent TRUE ise asıl unload listesi satirini Relocate siler.
+   - Load worker Done'dan once ayni fiziksel punch'i hedefe yukler,
+     PFields_Old satirini snapshot ve yeni Z ile yazar, PunchUsed'i TRUE yapar,
+     atamalari ve fiziksel sayaci gunceller. Keep listesini Relocate gunceller.
+   - Stop veya abort plani iptal eder. Operator fiziki durumu ve kayitlari
+     kontrol eder; tool programi yeniden yuklenir ve yeni cevrim baslatilir.
+     Eksenlerin merkezi durdurulmasi ve Sub FB'lerin iptali PLC'ye aittir.
+   - Rotasyonlu veya rotasyon bilgisi belirsiz drag islemine izin verilmez. *)
+FUNCTION_BLOCK Punch_Relocate
+VAR_INPUT
+  RelocateStartCmd   : BOOL;   (* State_Machine'den gelen başlat komutu *)
+  Reset              : BOOL;   (* SOFT reset: state/substate resetlemez, sadece requestleri keser *)
+  Abort_Cycle        : BOOL;   (* HARD abort: tüm FB içi state/substate/flagleri resetler *)
+  Automatic_Page     : BOOL;   (* TRUE: otomatik sayfa aktif, FALSE: otomatik dışı -> pause zorunlu *)
+  KeepPunchMode      : ARRAY[1..15] OF INT; (* PunchChanger: keep listesi satir sirasinda *)
+  TempDragUnloadDone : BOOL;
+  TempDragUnloadError: BOOL;
+  TempDragLoadDone   : BOOL;
+  TempDragLoadError  : BOOL;
+END_VAR
+
+VAR_IN_OUT
+  General_Stop       : BOOL;
+  General_Start      : BOOL;   (* Enable/pause: FALSE iken pause, TRUE iken devam *)
+END_VAR
+
+VAR_OUTPUT
+  RelocateStartAck   : BOOL;   (* State_Machine'e ACK *)
+  RelocateBusy       : BOOL;   (* FB aktif çalışıyor *)
+  RelocateError      : BOOL;   (* hata flag *)
+  RelocateDone       : BOOL;   (* tüm relocate işlemleri bitti *)
+  DragUnloadRequest  : BOOL;
+  DragLoadRequest    : BOOL;
+END_VAR
+
+VAR RETAIN
+  {attribute 'ac_persist':='PersistenceChannel'} Local_Shuttle_State    : INT := 0;
+  {attribute 'ac_persist':='PersistenceChannel'} PRelocate_SH_SubStates  : INT := 0;
+
+  lastStartCmd            : BOOL := FALSE;
+  initiated               : BOOL := FALSE;
+
+  Current_PunchIndex      : INT := 0;
+  RelocateCount           : INT := 0;
+
+  (* Runtime punch state *)
+  RelocateActive          : ARRAY[1..15] OF BOOL;
+  RelocateDoneArr         : ARRAY[1..15] OF BOOL;
+
+  (* Source mapping *)
+  RelocateOldIndex        : ARRAY[1..15] OF INT;
+
+  (* Attributes *)
+  RelocateWidth           : ARRAY[1..15] OF LREAL;
+  RelocateOldZ            : ARRAY[1..15] OF LREAL;
+  RelocateCurrentZ        : ARRAY[1..15] OF LREAL;
+  RelocateTargetZ         : ARRAY[1..15] OF LREAL;
+  RelocateSafeZ           : ARRAY[1..15] OF LREAL;
+
+  RelocateTargetCenter    : ARRAY[1..15] OF LREAL;
+  RelocatePlacedStart     : ARRAY[1..15] OF LREAL;
+  RelocatePlacedEnd       : ARRAY[1..15] OF LREAL;
+
+  (* Motion helper flags *)
+  SH_DX_MoveRequested     : BOOL := FALSE;
+  SH_DX_Done              : BOOL := FALSE;
+  SH_DR_MoveRequested     : BOOL := FALSE;
+  SH_DR_Done              : BOOL := FALSE;
+  SH_Z_MoveRequested      : BOOL := FALSE;
+  SH_Z_Done               : BOOL := FALSE;
+
+  (* Clamp / pin helper *)
+  PinsReady               : BOOL := FALSE;
+  ClampReleased           : BOOL := FALSE;
+  ClampEngaged            : BOOL := FALSE;
+
+  (* Retained physical snapshot remains available after an interrupted cycle. *)
+  PlanSnapshot            : ARRAY[1..15,1..12] OF STRING(255);
+  PlanCycleActive         : BOOL := FALSE;
+END_VAR
+
+VAR
+  RelocateErrorText       : STRING(120);
+  risingStart             : BOOL;
+  AutoRunEnable           : BOOL;
+  i                       : INT;
+
+  tmpInt                  : INT;
+  tmpWidth                : LREAL;
+  tmpHalfWidth            : LREAL;
+  tmpCurrentPos           : LREAL;
+  tmpDrawerNo             : INT;
+  CommitOldIndex          : INT;
+
+  PosEps                  : LREAL := 0.01;
+  KeepPosEps              : LREAL := 0.01;
+
+  ClampOff_Timer          : TON;
+  ClampOn_Timer           : TON;
+
+  ZOffset                 : LREAL;
+  TargetCenter            : LREAL;
+  m                       : INT;
+
+  HoleDrawerNo            : INT;
+  HoleSlotNo              : INT;
+  HoleIdxOk               : BOOL;
+  CurrentHoleOffset       : LREAL;
+  KeepMatchCount          : INT;
+  MatchRow                : INT;
+  DirectDrawer            : BOOL;
+  PlanOldPresent          : ARRAY[1..15] OF BOOL;
+  PlanOldKeepRow          : ARRAY[1..15] OF INT;
+  PlanOldUnloadRow        : ARRAY[1..15] OF INT;
+  PlanDrawer              : ARRAY[1..15] OF INT;
+  PlanSlot                : ARRAY[1..15] OF INT;
+  PlanPhysicalZ           : ARRAY[1..15] OF LREAL;
+  PlanWidth               : ARRAY[1..15] OF LREAL;
+  PlanDragOrder           : ARRAY[1..15] OF INT;
+  PlanDragCount           : INT;
+  PlanIndex               : INT;
+  PlanOther               : INT;
+  PlanColumn              : INT;
+  PlanDigitPos            : INT;
+  PlanDigit               : STRING(1);
+  PlanValue               : INT;
+  PlanValueLimit          : INT;
+  PlanValid               : BOOL;
+  PlanLeft                : LREAL;
+  PlanRight               : LREAL;
+  PlanLowerLimit          : LREAL;
+  PlanUpperLimit          : LREAL;
+  PlanIsRelocate          : ARRAY[1..15] OF BOOL;
+  PlanTemporary           : ARRAY[1..15] OF BOOL;
+  PlanPermanent           : ARRAY[1..15] OF BOOL;
+  PlanDirect              : ARRAY[1..15] OF BOOL;
+  PlanTargetPhysicalZ     : ARRAY[1..15] OF LREAL;
+  PlanSimLeft             : ARRAY[1..15] OF LREAL;
+  PlanSimRight            : ARRAY[1..15] OF LREAL;
+  PlanSimPresent          : ARRAY[1..15] OF BOOL;
+  PlanBarrier             : LREAL;
+  PlanRequiredRight       : LREAL;
+  PlanGroupRight          : LREAL;
+  PlanSweepRight          : LREAL;
+  PlanCursor              : LREAL;
+  PlanCandidateEnd        : LREAL;
+  PlanTempCount           : INT;
+  PlanIteration           : INT;
+  PlanChanged             : BOOL;
+  PlanBlocked             : BOOL;
+  PlanGap                 : LREAL := 5.0;
+  PlanLoadDrawer          : INT;
+  PlanLoadSlot            : INT;
+  PlanLoadCenter          : LREAL;
+  PlanLoadWidth           : LREAL;
+  PlanOperationCount      : INT;
+  PlanOperationKind       : ARRAY[1..45] OF INT;
+  PlanOperationOldIndex   : ARRAY[1..45] OF INT;
+  PlanOperationPhysicalZ  : ARRAY[1..45] OF LREAL;
+  PlanTargetLeft          : LREAL;
+  PlanTargetRight         : LREAL;
+  PlanRuntimeActive       : BOOL := FALSE;
+  PlanStage               : INT := 0;
+  PlanOperationIndex      : INT := 0;
+  PlanDirectData          : ARRAY[1..15,1..12] OF STRING(255);
+  PlanCurrentOldIndex     : INT;
+  PlanCurrentDrawer       : INT;
+  PlanCurrentSlot         : INT;
+  PlanCurrentKeepRow      : INT;
+  PlanCurrentUnloadRow    : INT;
+  PlanColumnIndex         : INT;
+  PlanCheckSource         : INT;
+  PlanCheckColumn         : INT;
+  PlanCheckChar           : INT;
+  PlanCheckText           : STRING(255);
+  PlanCheckDigit          : STRING(1);
+  PlanNumberValid         : BOOL;
+  PlanNumberDigit         : BOOL;
+  PlanNumberDot           : BOOL;
+  PlanNumberExponent      : BOOL;
+  PlanNumberExpDigit      : BOOL;
+  PlanNumberExpValue      : INT;
+  PlanOldNumericValid     : ARRAY[1..15] OF BOOL;
+  PlanLoadNumericValid    : ARRAY[1..15] OF BOOL;
+  PlanKeepNumericValid    : ARRAY[1..15] OF BOOL;
+  PlanRotationBlocked     : BOOL;
+  PendingUnloadDone       : BOOL;
+  PendingLoadDone         : BOOL;
+  PhysicalPunchCount      : INT;
+  PlanExpectedPresent     : ARRAY[1..15] OF BOOL;
+  PlanExpectedZText       : ARRAY[1..15] OF STRING(255);
+  PlanHoleOffset          : ARRAY[1..15] OF LREAL;
+  PlanStartZOffset        : LREAL;
+  PlanRuntimeValid        : BOOL;
+  VMapValid               : BOOL;
+  VValid                  : BOOL;
+  VTargetTaken            : ARRAY[1..15] OF BOOL;
+  VMapInts                : ARRAY[1..3] OF INT;
+  VStored                 : ARRAY[1..16,1..15] OF BOOL;
+  VSnapshot               : ARRAY[1..30,1..12] OF STRING(255);
+  VOldPresent             : ARRAY[1..30] OF BOOL;
+  VFinalPresent           : ARRAY[1..30] OF BOOL;
+  VDirect                 : ARRAY[1..30] OF BOOL;
+  VSelected               : ARRAY[1..30] OF BOOL;
+  VIncoming               : ARRAY[1..30] OF BOOL;
+  VMovingDirect           : ARRAY[1..30] OF BOOL;
+  VSimPresent             : ARRAY[1..30] OF BOOL;
+  VProcessed              : ARRAY[1..30] OF BOOL;
+  VDrawer                 : ARRAY[1..30] OF INT;
+  VSlot                   : ARRAY[1..30] OF INT;
+  VFinalRow               : ARRAY[1..30] OF INT;
+  VCurrentRow             : ARRAY[1..30] OF INT;
+  VLoadRow                : ARRAY[1..30] OF INT;
+  VKeepRow                : ARRAY[1..30] OF INT;
+  VWidth                  : ARRAY[1..30] OF LREAL;
+  VOldZ                   : ARRAY[1..30] OF LREAL;
+  VFinalZ                 : ARRAY[1..30] OF LREAL;
+  VSimLeft                : ARRAY[1..30] OF LREAL;
+  VSimRight               : ARRAY[1..30] OF LREAL;
+  VFinalLeft              : ARRAY[1..30] OF LREAL;
+  VFinalRight             : ARRAY[1..30] OF LREAL;
+  VOpKind                 : ARRAY[1..45] OF INT;
+  VOpTool                 : ARRAY[1..45] OF INT;
+  VOpZ                    : ARRAY[1..45] OF LREAL;
+  VOpCount                : INT;
+  VOldCount               : INT;
+  VFinalCount             : INT;
+  VLower                  : LREAL;
+  VUpper                  : LREAL;
+  VGap                    : LREAL := 5.0;
+  VEps                    : LREAL := 0.01;
+  VBarrier                : LREAL;
+  VCursor                 : LREAL;
+  VEnd                    : LREAL;
+  VChanged                : BOOL;
+  VBlocked                : BOOL;
+  VIntValid               : BOOL;
+  VText                   : STRING(255);
+  VDigit                  : STRING(1);
+  VTarget                 : INT;
+  VNumber                 : INT;
+  VField                  : INT;
+  VPass                   : INT;
+  VPick                   : INT;
+  VProgramSnapshot        : ARRAY[1..15,1..12] OF STRING(255);
+  VKeepNewSnapshot        : ARRAY[1..15,1..12] OF STRING(255);
+  VLoadSnapshot           : ARRAY[1..15,1..12] OF STRING(255);
+  VATCLoadSnapshot        : ARRAY[1..15,1..12] OF STRING(255);
+  VUnloadSnapshot         : ARRAY[1..15,1..12] OF STRING(255);
+  VATCUnloadSnapshot      : ARRAY[1..15,1..12] OF STRING(255);
+  VFinalData              : ARRAY[1..15,1..12] OF STRING(255);
+  VExpectedUsed           : ARRAY[1..16,1..15] OF BOOL;
+  VStartLength            : ARRAY[1..16,1..15] OF LREAL;
+  VHoleOffset             : ARRAY[1..30] OF LREAL;
+  VConfigLength           : ARRAY[1..30] OF LREAL;
+  VConfigHorn             : ARRAY[1..30] OF LREAL;
+  VDrawerPosition         : ARRAY[1..30] OF LREAL;
+  VSeenRow                : ARRAY[1..15] OF BOOL;
+  VFinalDrawer            : ARRAY[1..15] OF INT;
+  VFinalSlot              : ARRAY[1..15] OF INT;
+  VRelocateMap            : ARRAY[1..15] OF INT;
+  VRuntimeValid           : BOOL;
+  VObservedCount          : INT;
+  VWorkingTool            : INT;
+  VWorkingRow             : INT;
+  VRow                    : INT;
+  j                       : INT;
+  k                       : INT;
+  d                       : INT;
+  s                       : INT;
+  r                       : INT;
+END_VAR
+
+(* ------------------------------------------------------------ *)
+(* Derived control *)
+(* ------------------------------------------------------------ *)
+AutoRunEnable := Automatic_Page AND General_Start AND (NOT General_Stop);
+risingStart := RelocateStartCmd AND NOT lastStartCmd;
+ZOffset := REAL_TO_LREAL(Retain_ZParameters[19]);
+
+(* ------------------------------------------------------------ *)
+(* Stop, abort or restart during an active plan cancel the cycle. *)
+(* ------------------------------------------------------------ *)
+IF Abort_Cycle OR General_Stop OR
+   (PlanCycleActive AND (NOT PlanRuntimeActive)) THEN
+  IF PlanCycleActive AND (NOT General_Stop) THEN
+    General_Stop := TRUE;
+  END_IF;
+  PlanCycleActive := FALSE;
+  PlanRuntimeActive := FALSE;
+  PlanStage := 0;
+  PendingUnloadDone := FALSE;
+  PendingLoadDone := FALSE;
+  DragUnloadRequest := FALSE;
+  DragLoadRequest := FALSE;
+  RelocateStartAck := FALSE;
+  RelocateBusy := FALSE;
+  RelocateDone := FALSE;
+
+  Local_Shuttle_State := Shuttle_States.SH_IDLE;
+  PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_IDLE;
+
+  initiated := FALSE;
+  lastStartCmd := RelocateStartCmd;
+  Current_PunchIndex := 0;
+  RelocateCount := 0;
+
+  SH_DX_MoveRequested := FALSE;
+  SH_DX_Done := FALSE;
+  SH_DR_MoveRequested := FALSE;
+  SH_DR_Done := FALSE;
+  SH_Z_MoveRequested := FALSE;
+  SH_Z_Done := FALSE;
+
+  PinsReady := FALSE;
+  ClampReleased := FALSE;
+  ClampEngaged := FALSE;
+
+  FOR i := 1 TO 15 DO
+    RelocateActive[i] := FALSE;
+    RelocateDoneArr[i] := FALSE;
+    RelocateOldIndex[i] := 0;
+
+    RelocateWidth[i] := 0.0;
+    RelocateOldZ[i] := 0.0;
+    RelocateCurrentZ[i] := 0.0;
+    RelocateTargetZ[i] := 0.0;
+    RelocateSafeZ[i] := 0.0;
+    RelocateTargetCenter[i] := 0.0;
+    RelocatePlacedStart[i] := 0.0;
+    RelocatePlacedEnd[i] := 0.0;
+  END_FOR;
+
+  RETURN;
+END_IF;
+
+(* ------------------------------------------------------------ *)
+(* SOFT RESET *)
+(* ------------------------------------------------------------ *)
+IF Reset THEN
+  RelocateStartAck := FALSE;
+  SH_DX_MoveRequested := FALSE;
+  SH_DX_Done := FALSE;
+  SH_DR_MoveRequested := FALSE;
+  SH_DR_Done := FALSE;
+  SH_Z_MoveRequested := FALSE;
+  SH_Z_Done := FALSE;
+END_IF;
+
+
+(* ------------------------------------------------------------ *)
+(* START *)
+(* ------------------------------------------------------------ *)
+IF risingStart AND (NOT initiated) THEN
+  PendingUnloadDone := FALSE;
+  PendingLoadDone := FALSE;
+  RelocateStartAck := TRUE;
+  RelocateBusy := TRUE;
+  RelocateDone := FALSE;
+  RelocateError := FALSE;
+  RelocateErrorText := '';
+
+  initiated := TRUE;
+  Current_PunchIndex := 1;
+  RelocateCount := 0;
+
+  SH_DX_MoveRequested := FALSE;
+  SH_DX_Done := FALSE;
+  SH_DR_MoveRequested := FALSE;
+  SH_DR_Done := FALSE;
+  SH_Z_MoveRequested := FALSE;
+  SH_Z_Done := FALSE;
+
+  PinsReady := FALSE;
+  ClampReleased := FALSE;
+  ClampEngaged := FALSE;
+
+  FOR i := 1 TO 15 DO
+    RelocateActive[i] := FALSE;
+    RelocateDoneArr[i] := FALSE;
+    RelocateOldIndex[i] := 0;
+
+    RelocateWidth[i] := 0.0;
+    RelocateOldZ[i] := 0.0;
+    RelocateCurrentZ[i] := 0.0;
+    RelocateTargetZ[i] := 0.0;
+    RelocateSafeZ[i] := 0.0;
+    RelocateTargetCenter[i] := 0.0;
+    RelocatePlacedStart[i] := 0.0;
+    RelocatePlacedEnd[i] := 0.0;
+  END_FOR;
+
+  (* V16 preflight inventory. Indices below refer to physical PFields_Old rows,
+     not to program order or to the independently sorted keep/unload lists. *)
+  PlanValid := NOT RelocateError;
+  PlanRotationBlocked := FALSE;
+  PlanDragCount := 0;
+  PlanLowerLimit := REAL_TO_LREAL(Retain_ZParameters[9]);
+  PlanUpperLimit := REAL_TO_LREAL(Retain_ZParameters[18]);
+  IF PlanLowerLimit >= PlanUpperLimit THEN
+    PlanValid := FALSE;
+    RelocateErrorText := 'INVALID: channel Z limits';
+  END_IF;
+
+  (* Validate the exact numeric text before any STRING_TO_LREAL conversion. *)
+  FOR i := 1 TO 15 DO
+    PlanOldNumericValid[i] := TRUE;
+    PlanLoadNumericValid[i] := TRUE;
+    PlanKeepNumericValid[i] := TRUE;
+  END_FOR;
+  FOR PlanCheckSource := 1 TO 3 DO
+    FOR i := 1 TO 15 DO
+      IF ((PlanCheckSource = 1) AND (PFields_Old[i,3] <> '')) OR
+         ((PlanCheckSource = 2) AND (Retain_LoadPunchList[i,3] <> '')) OR
+         ((PlanCheckSource = 3) AND (Retain_KeepPunchListNew[i,3] <> '')) THEN
+        FOR PlanCheckColumn := 6 TO 9 DO
+          IF PlanCheckColumn <> 8 THEN
+          IF PlanCheckSource = 1 THEN
+            PlanCheckText := PFields_Old[i,PlanCheckColumn];
+          ELSIF PlanCheckSource = 2 THEN
+            PlanCheckText := Retain_LoadPunchList[i,PlanCheckColumn];
+          ELSE
+            PlanCheckText := Retain_KeepPunchListNew[i,PlanCheckColumn];
+          END_IF;
+          PlanNumberValid := (LEN(PlanCheckText) > 0) AND (LEN(PlanCheckText) <= 32);
+          PlanNumberDigit := FALSE;
+          PlanNumberDot := FALSE;
+          PlanNumberExponent := FALSE;
+          PlanNumberExpDigit := FALSE;
+          PlanNumberExpValue := 0;
+          FOR PlanCheckChar := 1 TO LEN(PlanCheckText) DO
+            PlanCheckDigit := MID(PlanCheckText, 1, PlanCheckChar);
+            IF (PlanCheckDigit >= '0') AND (PlanCheckDigit <= '9') THEN
+              IF PlanNumberExponent THEN
+                PlanNumberExpDigit := TRUE;
+                IF PlanNumberExpValue <= 100 THEN
+                  PlanNumberExpValue := PlanNumberExpValue * 10 +
+                    STRING_TO_INT(PlanCheckDigit);
+                END_IF;
+              ELSE
+                PlanNumberDigit := TRUE;
+              END_IF;
+            ELSIF (PlanCheckDigit = '.') AND (NOT PlanNumberDot) AND
+                  (NOT PlanNumberExponent) THEN
+              PlanNumberDot := TRUE;
+            ELSIF ((PlanCheckDigit = 'e') OR (PlanCheckDigit = 'E')) AND
+                  PlanNumberDigit AND (NOT PlanNumberExponent) THEN
+              PlanNumberExponent := TRUE;
+            ELSIF (PlanCheckDigit = '+') OR (PlanCheckDigit = '-') THEN
+              IF PlanCheckChar > 1 THEN
+                PlanCheckDigit := MID(PlanCheckText, 1, PlanCheckChar - 1);
+                IF (PlanCheckDigit <> 'e') AND (PlanCheckDigit <> 'E') THEN
+                  PlanNumberValid := FALSE;
+                END_IF;
+              END_IF;
+            ELSE
+              PlanNumberValid := FALSE;
+            END_IF;
+          END_FOR;
+          IF (NOT PlanNumberDigit) OR
+             (PlanNumberExponent AND NOT PlanNumberExpDigit) OR
+             (PlanNumberExpValue > 100) THEN
+            PlanNumberValid := FALSE;
+          END_IF;
+          IF NOT PlanNumberValid THEN
+            IF PlanCheckSource = 1 THEN
+              PlanOldNumericValid[i] := FALSE;
+            ELSIF PlanCheckSource = 2 THEN
+              PlanLoadNumericValid[i] := FALSE;
+            ELSE
+              PlanKeepNumericValid[i] := FALSE;
+            END_IF;
+            PlanValid := FALSE;
+          END_IF;
+          END_IF;
+        END_FOR;
+      END_IF;
+    END_FOR;
+  END_FOR;
+
+  FOR i := 1 TO 15 DO
+    PlanOldPresent[i] := (PFields_Old[i,3] <> '');
+    PlanOldKeepRow[i] := 0;
+    PlanOldUnloadRow[i] := 0;
+    PlanDrawer[i] := 0;
+    PlanSlot[i] := 0;
+    PlanPhysicalZ[i] := 0.0;
+    PlanWidth[i] := 0.0;
+    PlanDragOrder[i] := 0;
+    PlanIsRelocate[i] := FALSE;
+    PlanTemporary[i] := FALSE;
+    PlanPermanent[i] := FALSE;
+    PlanDirect[i] := FALSE;
+    PlanTargetPhysicalZ[i] := 0.0;
+    PlanSimLeft[i] := 0.0;
+    PlanSimRight[i] := 0.0;
+    PlanSimPresent[i] := FALSE;
+  END_FOR;
+
+  FOR i := 1 TO 15 DO
+    IF PlanOldPresent[i] THEN
+      FOR PlanColumn := 10 TO 11 DO
+        PlanValue := 0;
+        PlanValueLimit := 16;
+        IF PlanColumn = 11 THEN
+          PlanValueLimit := 15;
+        END_IF;
+        IF (LEN(PFields_Old[i,PlanColumn]) < 1) OR
+           (LEN(PFields_Old[i,PlanColumn]) > 2) THEN
+          PlanValid := FALSE;
+        ELSE
+          FOR PlanDigitPos := 1 TO LEN(PFields_Old[i,PlanColumn]) DO
+            PlanDigit := MID(PFields_Old[i,PlanColumn], 1, PlanDigitPos);
+            IF (PlanDigit < '0') OR (PlanDigit > '9') THEN
+              PlanValid := FALSE;
+            ELSE
+              PlanValue := PlanValue * 10 + STRING_TO_INT(PlanDigit);
+            END_IF;
+          END_FOR;
+          IF (PlanValue < 1) OR (PlanValue > PlanValueLimit) OR
+             (PFields_Old[i,PlanColumn] <> INT_TO_STRING(PlanValue)) THEN
+            PlanValid := FALSE;
+          ELSIF PlanColumn = 10 THEN
+            PlanDrawer[i] := PlanValue;
+          ELSE
+            PlanSlot[i] := PlanValue;
+          END_IF;
+        END_IF;
+      END_FOR;
+
+      IF (PlanDrawer[i] > 0) AND (PlanSlot[i] > 0) THEN
+        IF NOT PlanOldNumericValid[i] THEN
+          PlanValid := FALSE;
+        ELSE
+          IF (NOT PunchUsed[PlanDrawer[i],PlanSlot[i]]) OR
+             (pDrawerName[PlanDrawer[i]] <> PFields_Old[i,3]) THEN
+            PlanValid := FALSE;
+          END_IF;
+          PlanWidth[i] := STRING_TO_LREAL(PFields_Old[i,7]);
+          PlanPhysicalZ[i] := STRING_TO_LREAL(PFields_Old[i,6]) + ZOffset +
+            REAL_TO_LREAL(PunchHoleOffset[PlanDrawer[i],PlanSlot[i]]);
+          IF PlanWidth[i] <= 0.0 THEN
+            PlanValid := FALSE;
+          END_IF;
+        END_IF;
+      END_IF;
+    END_IF;
+  END_FOR;
+
+  (* Associate each physical row with exactly one keep or remaining unload
+     row; direct unload rows can remain in the lists after their removal. *)
+  FOR MatchRow := 1 TO 15 DO
+    IF Retain_KeepPunchList[MatchRow,3] <> '' THEN
+      KeepMatchCount := 0;
+      FOR i := 1 TO 15 DO
+        IF PlanOldPresent[i] AND
+           (Retain_KeepPunchList[MatchRow,12] = INT_TO_STRING(i)) THEN
+          KeepMatchCount := KeepMatchCount + 1;
+          IF (PlanOldKeepRow[i] <> 0) OR
+             (Retain_KeepPunchList[MatchRow,3] <> PFields_Old[i,3]) OR
+             (Retain_KeepPunchList[MatchRow,10] <> PFields_Old[i,10]) OR
+             (Retain_KeepPunchList[MatchRow,11] <> PFields_Old[i,11]) THEN
+            PlanValid := FALSE;
+          END_IF;
+          PlanOldKeepRow[i] := MatchRow;
+        END_IF;
+      END_FOR;
+      IF KeepMatchCount <> 1 THEN
+        PlanValid := FALSE;
+      END_IF;
+    END_IF;
+    IF Retain_UnloadPunchList[MatchRow,3] <> '' THEN
+      KeepMatchCount := 0;
+      FOR i := 1 TO 15 DO
+        IF PlanOldPresent[i] AND
+           (Retain_UnloadPunchList[MatchRow,12] = INT_TO_STRING(i)) THEN
+          KeepMatchCount := KeepMatchCount + 1;
+          IF (PlanOldUnloadRow[i] <> 0) OR
+             (Retain_UnloadPunchList[MatchRow,3] <> PFields_Old[i,3]) OR
+             (Retain_UnloadPunchList[MatchRow,10] <> PFields_Old[i,10]) OR
+             (Retain_UnloadPunchList[MatchRow,11] <> PFields_Old[i,11]) THEN
+            PlanValid := FALSE;
+          END_IF;
+          PlanOldUnloadRow[i] := MatchRow;
+        END_IF;
+      END_FOR;
+      IF (Retain_UnloadPunchList[MatchRow,2] = '1') AND (KeepMatchCount <> 1) THEN
+        PlanValid := FALSE;
+      END_IF;
+    END_IF;
+  END_FOR;
+
+  FOR i := 1 TO 15 DO
+    IF PlanOldPresent[i] THEN
+      IF ((PlanOldKeepRow[i] = 0) AND (PlanOldUnloadRow[i] = 0)) OR
+         ((PlanOldKeepRow[i] <> 0) AND (PlanOldUnloadRow[i] <> 0)) THEN
+        PlanValid := FALSE;
+      END_IF;
+      IF PlanOldKeepRow[i] <> 0 THEN
+        MatchRow := PlanOldKeepRow[i];
+        DirectDrawer := (PlanDrawer[i] = 4) OR (PlanDrawer[i] = 8) OR
+                        (PlanDrawer[i] = 12) OR (PlanDrawer[i] = 16);
+        IF (DirectDrawer AND (KeepPunchMode[MatchRow] <> 2)) OR
+           ((NOT DirectDrawer) AND (KeepPunchMode[MatchRow] <> 1)) THEN
+          PlanValid := FALSE;
+        END_IF;
+      END_IF;
+      IF PlanOldUnloadRow[i] <> 0 THEN
+        MatchRow := PlanOldUnloadRow[i];
+        DirectDrawer := (PlanDrawer[i] = 4) OR (PlanDrawer[i] = 8) OR
+                        (PlanDrawer[i] = 12) OR (PlanDrawer[i] = 16);
+        IF (DirectDrawer AND (Retain_UnloadPunchList[MatchRow,2] <> '0')) OR
+           ((NOT DirectDrawer) AND (Retain_UnloadPunchList[MatchRow,2] <> '1')) OR
+           (Retain_UnloadPunchList[MatchRow,6] <> PFields_Old[i,6]) OR
+           (Retain_UnloadPunchList[MatchRow,7] <> PFields_Old[i,7]) OR
+           (Retain_ATCUnloadPunchList[MatchRow,1] <> PFields_Old[i,3]) OR
+           (Retain_ATCUnloadPunchList[MatchRow,2] <> PFields_Old[i,10]) OR
+           (Retain_ATCUnloadPunchList[MatchRow,3] <> PFields_Old[i,11]) OR
+           (Retain_ATCUnloadPunchList[MatchRow,12] <> INT_TO_STRING(i)) OR
+           (Retain_ATCUnloadPunchList[MatchRow,5] = '') OR
+           (Retain_ATCUnloadPunchList[MatchRow,6] = '') THEN
+          PlanValid := FALSE;
+        END_IF;
+      END_IF;
+      IF (PlanDrawer[i] > 0) AND (PlanSlot[i] > 0) THEN
+        DirectDrawer := (PlanDrawer[i] = 4) OR (PlanDrawer[i] = 8) OR
+                        (PlanDrawer[i] = 12) OR (PlanDrawer[i] = 16);
+        IF NOT DirectDrawer THEN
+          PlanDragCount := PlanDragCount + 1;
+          PlanDragOrder[PlanDragCount] := i;
+        END_IF;
+      END_IF;
+    END_IF;
+  END_FOR;
+
+  FOR i := 1 TO 14 DO
+    FOR PlanOther := i + 1 TO 15 DO
+      IF PlanOldPresent[i] AND PlanOldPresent[PlanOther] THEN
+        IF ((PlanDrawer[i] = PlanDrawer[PlanOther]) AND
+            (PlanSlot[i] = PlanSlot[PlanOther])) OR
+           ((PlanPhysicalZ[i] - PlanWidth[i] / 2.0 <
+             PlanPhysicalZ[PlanOther] + PlanWidth[PlanOther] / 2.0 - PosEps) AND
+            (PlanPhysicalZ[PlanOther] - PlanWidth[PlanOther] / 2.0 <
+             PlanPhysicalZ[i] + PlanWidth[i] / 2.0 - PosEps)) THEN
+          PlanValid := FALSE;
+        END_IF;
+      END_IF;
+    END_FOR;
+  END_FOR;
+
+  FOR i := 1 TO PlanDragCount - 1 DO
+    FOR MatchRow := i + 1 TO PlanDragCount DO
+      PlanIndex := PlanDragOrder[i];
+      PlanOther := PlanDragOrder[MatchRow];
+      IF PlanPhysicalZ[PlanOther] < PlanPhysicalZ[PlanIndex] THEN
+        PlanDragOrder[i] := PlanOther;
+        PlanDragOrder[MatchRow] := PlanIndex;
+      END_IF;
+    END_FOR;
+  END_FOR;
+
+  FOR i := 1 TO PlanDragCount - 1 DO
+    PlanIndex := PlanDragOrder[i];
+    FOR MatchRow := i + 1 TO PlanDragCount DO
+      PlanOther := PlanDragOrder[MatchRow];
+      PlanRight := PlanPhysicalZ[PlanIndex] + PlanWidth[PlanIndex] / 2.0;
+      PlanLeft := PlanPhysicalZ[PlanOther] - PlanWidth[PlanOther] / 2.0;
+      IF (PlanRight > PlanLeft + PosEps) OR
+         ((PlanDrawer[PlanIndex] = PlanDrawer[PlanOther]) AND
+          (PlanSlot[PlanIndex] >= PlanSlot[PlanOther])) THEN
+        PlanValid := FALSE;
+      END_IF;
+    END_FOR;
+  END_FOR;
+
+  IF NOT PlanValid THEN
+    RelocateError := TRUE;
+    RelocateErrorText := 'INVALID: physical inventory or drag order';
+  END_IF;
+
+  (* V18 draft input mapping and physical plan. *)
+  IF PlanValid THEN
+(* V18 input mapping: inventory and numeric text are validated above. *)
+VMapValid := TRUE;
+FOR i := 1 TO 15 DO
+  VTargetTaken[i] := FALSE;
+END_FOR;
+FOR i := 1 TO 30 DO
+  VOldPresent[i] := FALSE;
+  VFinalPresent[i] := FALSE;
+  VDirect[i] := FALSE;
+  VDrawer[i] := 0;
+  VSlot[i] := 0;
+  VWidth[i] := 0.0;
+  VOldZ[i] := 0.0;
+  VFinalZ[i] := 0.0;
+  VFinalRow[i] := 0;
+  VCurrentRow[i] := 0;
+  VLoadRow[i] := 0;
+  VKeepRow[i] := 0;
+END_FOR;
+FOR i := 1 TO 16 DO
+  FOR j := 1 TO 15 DO
+    VStored[i,j] := (PunchLength[i,j] > 0.0) AND (NOT PunchUsed[i,j]);
+  END_FOR;
+END_FOR;
+
+FOR i := 1 TO 15 DO
+  IF PlanOldPresent[i] THEN
+    VOldPresent[i] := TRUE;
+    VCurrentRow[i] := i;
+    VDrawer[i] := PlanDrawer[i];
+    VSlot[i] := PlanSlot[i];
+    VWidth[i] := PlanWidth[i];
+    VOldZ[i] := PlanPhysicalZ[i];
+    FOR j := 1 TO 12 DO
+      VSnapshot[i,j] := PFields_Old[i,j];
+    END_FOR;
+    VSnapshot[i,12] := INT_TO_STRING(i);
+    d := VDrawer[i];
+    s := VSlot[i];
+    IF (d < 1) OR (d > 16) OR (s < 1) OR (s > 15) THEN
+      VMapValid := FALSE;
+    ELSE
+      VDirect[i] := (d = 4) OR (d = 8) OR (d = 12) OR (d = 16);
+      VKeepRow[i] := PlanOldKeepRow[i];
+      IF VKeepRow[i] > 0 THEN
+        r := VKeepRow[i];
+        IF r > 15 THEN
+          VMapValid := FALSE;
+        ELSE
+          IF NOT PlanKeepNumericValid[r] THEN
+            VMapValid := FALSE;
+          ELSE
+          VText := Retain_KeepPunchListNew[r,12];
+          VIntValid := (LEN(VText) > 0) AND (LEN(VText) <= 2);
+          VTarget := 0;
+          IF VIntValid THEN
+            FOR k := 1 TO LEN(VText) DO
+              VDigit := MID(VText, 1, k);
+              IF (VDigit < '0') OR (VDigit > '9') THEN
+                VIntValid := FALSE;
+              ELSE
+                VTarget := VTarget * 10 + STRING_TO_INT(VDigit);
+              END_IF;
+            END_FOR;
+          END_IF;
+          IF (NOT VIntValid) OR (VTarget < 1) OR (VTarget > 15) OR
+             (VText <> INT_TO_STRING(VTarget)) THEN
+            VMapValid := FALSE;
+          ELSE
+            IF VTargetTaken[VTarget] THEN
+              VMapValid := FALSE;
+            ELSE
+              VTargetTaken[VTarget] := TRUE;
+              VFinalPresent[i] := TRUE;
+              VFinalRow[i] := VTarget;
+              FOR j := 1 TO 9 DO
+                IF (j = 3) OR (j = 6) OR (j = 7) OR (j = 8) OR (j = 9) THEN
+                  IF Retain_KeepPunchListNew[r,j] <> PFields[VTarget,j] THEN
+                    VMapValid := FALSE;
+                  END_IF;
+                END_IF;
+              END_FOR;
+              IF (Retain_KeepPunchListNew[r,3] <> PFields_Old[i,3]) OR
+                 (Retain_KeepPunchListNew[r,8] <> PFields_Old[i,8]) OR
+                 (Retain_KeepPunchListNew[r,9] <> PFields_Old[i,9]) OR
+                 (ABS(STRING_TO_LREAL(Retain_KeepPunchListNew[r,7]) - VWidth[i]) > VEps) THEN
+                VMapValid := FALSE;
+              END_IF;
+              VFinalZ[i] := STRING_TO_LREAL(Retain_KeepPunchListNew[r,6]) +
+                ZOffset + REAL_TO_LREAL(PunchHoleOffset[d,s]);
+            END_IF;
+          END_IF;
+          END_IF;
+        END_IF;
+      ELSE
+        IF PlanOldUnloadRow[i] < 1 THEN
+          VMapValid := FALSE;
+        END_IF;
+      END_IF;
+    END_IF;
+  END_IF;
+END_FOR;
+
+FOR r := 1 TO 15 DO
+  IF Retain_LoadPunchList[r,3] <> '' THEN
+    i := 15 + r;
+    VIntValid := TRUE;
+    FOR VField := 1 TO 3 DO
+      VText := Retain_LoadPunchList[r,9 + VField];
+      VNumber := 0;
+      IF (LEN(VText) < 1) OR (LEN(VText) > 2) THEN
+        VIntValid := FALSE;
+      ELSE
+        FOR k := 1 TO LEN(VText) DO
+          VDigit := MID(VText, 1, k);
+          IF (VDigit < '0') OR (VDigit > '9') THEN
+            VIntValid := FALSE;
+          ELSE
+            VNumber := VNumber * 10 + STRING_TO_INT(VDigit);
+          END_IF;
+        END_FOR;
+      END_IF;
+      IF (VNumber < 1) OR (VText <> INT_TO_STRING(VNumber)) THEN
+        VIntValid := FALSE;
+      END_IF;
+      VMapInts[VField] := VNumber;
+    END_FOR;
+    d := VMapInts[1];
+    s := VMapInts[2];
+    VTarget := VMapInts[3];
+    IF (NOT VIntValid) OR (d > 16) OR (s > 15) OR
+       (VTarget > 15) OR (NOT PlanLoadNumericValid[r]) THEN
+      VMapValid := FALSE;
+    ELSE
+          IF VTargetTaken[VTarget] THEN
+            VMapValid := FALSE;
+          ELSE
+            VTargetTaken[VTarget] := TRUE;
+            VDrawer[i] := d;
+            VSlot[i] := s;
+            VDirect[i] := (d = 4) OR (d = 8) OR (d = 12) OR (d = 16);
+            VFinalPresent[i] := TRUE;
+            VFinalRow[i] := VTarget;
+            VLoadRow[i] := r;
+            IF (VDirect[i] AND (Retain_LoadPunchList[r,2] <> '0')) OR
+               ((NOT VDirect[i]) AND (Retain_LoadPunchList[r,2] <> '1')) OR
+               (Retain_ATCLoadPunchList[r,1] <> Retain_LoadPunchList[r,3]) OR
+               (Retain_ATCLoadPunchList[r,2] <> INT_TO_STRING(d)) OR
+               (Retain_ATCLoadPunchList[r,3] <> INT_TO_STRING(s)) OR
+               (Retain_ATCLoadPunchList[r,12] <> INT_TO_STRING(VTarget)) OR
+               (pDrawerName[d] <> Retain_LoadPunchList[r,3]) THEN
+              VMapValid := FALSE;
+            END_IF;
+            FOR j := 1 TO 9 DO
+              IF (j = 3) OR (j = 6) OR (j = 7) OR (j = 8) OR (j = 9) THEN
+                IF Retain_LoadPunchList[r,j] <> PFields[VTarget,j] THEN
+                  VMapValid := FALSE;
+                END_IF;
+              END_IF;
+            END_FOR;
+            VWidth[i] := STRING_TO_LREAL(Retain_LoadPunchList[r,7]);
+            VFinalZ[i] := STRING_TO_LREAL(Retain_LoadPunchList[r,6]) +
+              ZOffset + REAL_TO_LREAL(PunchHoleOffset[d,s]);
+            FOR j := 1 TO 12 DO
+              VSnapshot[i,j] := Retain_LoadPunchList[r,j];
+            END_FOR;
+      END_IF;
+    END_IF;
+  END_IF;
+END_FOR;
+FOR i := 1 TO 15 DO
+  IF (PFields[i,3] <> '') <> VTargetTaken[i] THEN
+    VMapValid := FALSE;
+  END_IF;
+END_FOR;
+
+    IF NOT VMapValid THEN
+      PlanValid := FALSE;
+      RelocateErrorText := 'INVALID: V18 program and inventory mapping';
+    ELSE
+      VLower := PlanLowerLimit;
+      VUpper := PlanUpperLimit;
+(* V18 physical operation planning. *)
+VValid := TRUE;
+VOpCount := 0;
+VBarrier := VLower;
+VOldCount := 0;
+VFinalCount := 0;
+IF (VLower >= VUpper) OR (VGap < 0.0) OR (VEps < 0.0) THEN
+  VValid := FALSE;
+END_IF;
+FOR i := 1 TO 30 DO
+  VSelected[i] := FALSE;
+  VIncoming[i] := FALSE;
+  VMovingDirect[i] := FALSE;
+  VSimPresent[i] := VOldPresent[i];
+  VProcessed[i] := FALSE;
+  IF VOldPresent[i] THEN
+    VOldCount := VOldCount + 1;
+  END_IF;
+  IF VFinalPresent[i] THEN
+    VFinalCount := VFinalCount + 1;
+  END_IF;
+  IF VOldPresent[i] OR VFinalPresent[i] THEN
+    IF (VDrawer[i] < 1) OR (VDrawer[i] > 16) OR
+       (VSlot[i] < 1) OR (VSlot[i] > 15) OR (VWidth[i] <= 0.0) THEN
+      VValid := FALSE;
+    ELSE
+      IF VDirect[i] <> ((VDrawer[i] = 4) OR (VDrawer[i] = 8) OR
+                        (VDrawer[i] = 12) OR (VDrawer[i] = 16)) THEN
+        VValid := FALSE;
+      END_IF;
+      IF VOldPresent[i] THEN
+        VSimLeft[i] := VOldZ[i] - VWidth[i] / 2.0;
+        VSimRight[i] := VOldZ[i] + VWidth[i] / 2.0;
+        IF (VSimLeft[i] < VLower) OR (VSimRight[i] > VUpper) OR
+           VStored[VDrawer[i],VSlot[i]] THEN
+          VValid := FALSE;
+        END_IF;
+        IF NOT VDirect[i] THEN
+          FOR k := VSlot[i] + 1 TO 15 DO
+            IF VStored[VDrawer[i],k] THEN
+              VValid := FALSE;
+            END_IF;
+          END_FOR;
+          IF (NOT VFinalPresent[i]) OR
+             (ABS(VOldZ[i] - VFinalZ[i]) > VEps) THEN
+            VSelected[i] := TRUE;
+          END_IF;
+        ELSIF NOT VFinalPresent[i] THEN
+          VValid := FALSE;
+        ELSIF ABS(VOldZ[i] - VFinalZ[i]) > VEps THEN
+          VMovingDirect[i] := TRUE;
+        END_IF;
+      ELSIF VFinalPresent[i] THEN
+        IF NOT VStored[VDrawer[i],VSlot[i]] THEN
+          VValid := FALSE;
+        END_IF;
+        IF NOT VDirect[i] THEN
+          VIncoming[i] := TRUE;
+        END_IF;
+      END_IF;
+      IF VFinalPresent[i] THEN
+        VFinalLeft[i] := VFinalZ[i] - VWidth[i] / 2.0;
+        VFinalRight[i] := VFinalZ[i] + VWidth[i] / 2.0;
+        IF (VFinalLeft[i] < VLower) OR (VFinalRight[i] > VUpper) THEN
+          VValid := FALSE;
+        END_IF;
+      END_IF;
+    END_IF;
+  END_IF;
+END_FOR;
+IF (VOldCount > 15) OR (VFinalCount > 15) THEN
+  VValid := FALSE;
+END_IF;
+
+FOR i := 1 TO 29 DO
+  FOR j := i + 1 TO 30 DO
+    IF (VOldPresent[i] OR VFinalPresent[i]) AND
+       (VOldPresent[j] OR VFinalPresent[j]) THEN
+      IF (VDrawer[i] = VDrawer[j]) AND (VSlot[i] = VSlot[j]) THEN
+        VValid := FALSE;
+      END_IF;
+    END_IF;
+    IF VOldPresent[i] AND VOldPresent[j] THEN
+      IF (VSimLeft[i] < VSimRight[j]) AND (VSimLeft[j] < VSimRight[i]) THEN
+        VValid := FALSE;
+      END_IF;
+    END_IF;
+    IF VFinalPresent[i] AND VFinalPresent[j] THEN
+      IF (VFinalLeft[i] < VFinalRight[j]) AND (VFinalLeft[j] < VFinalRight[i]) THEN
+        VValid := FALSE;
+      END_IF;
+    END_IF;
+  END_FOR;
+END_FOR;
+
+IF VValid THEN
+  FOR VPass := 1 TO 30 DO
+    VChanged := FALSE;
+    VBarrier := VLower;
+    FOR i := 1 TO 30 DO
+      IF VSelected[i] THEN
+        VBarrier := MAX(VBarrier, VSimRight[i]);
+      END_IF;
+      IF (VSelected[i] OR VIncoming[i]) AND VFinalPresent[i] THEN
+        VBarrier := MAX(VBarrier, VFinalRight[i]);
+      END_IF;
+    END_FOR;
+    FOR i := 1 TO 30 DO
+      IF VOldPresent[i] AND VFinalPresent[i] AND (NOT VDirect[i]) AND
+         (NOT VSelected[i]) AND (VSimLeft[i] < VBarrier) THEN
+        VSelected[i] := TRUE;
+        VChanged := TRUE;
+      END_IF;
+    END_FOR;
+    IF NOT VChanged THEN
+      EXIT;
+    END_IF;
+  END_FOR;
+  IF VChanged THEN
+    VValid := FALSE;
+  END_IF;
+  FOR i := 1 TO 30 DO
+    IF VOldPresent[i] AND VDirect[i] AND (VSimLeft[i] < VBarrier) THEN
+      VMovingDirect[i] := TRUE;
+    END_IF;
+  END_FOR;
+END_IF;
+
+(* Buffers must avoid all current bodies and all final targets, including direct loads. *)
+IF VValid THEN
+  FOR i := 1 TO 30 DO
+    IF VMovingDirect[i] THEN
+      VSimPresent[i] := FALSE;
+      VCursor := VBarrier + VGap;
+      FOR VPass := 1 TO 61 DO
+        VBlocked := FALSE;
+        VEnd := VCursor + VWidth[i];
+        FOR j := 1 TO 30 DO
+          IF VSimPresent[j] THEN
+            IF (VCursor < VSimRight[j] + VGap) AND (VEnd + VGap > VSimLeft[j]) THEN
+              VCursor := MAX(VCursor, VSimRight[j] + VGap);
+              VBlocked := TRUE;
+            END_IF;
+          END_IF;
+          IF VFinalPresent[j] THEN
+            IF (VCursor < VFinalRight[j] + VGap) AND (VEnd + VGap > VFinalLeft[j]) THEN
+              VCursor := MAX(VCursor, VFinalRight[j] + VGap);
+              VBlocked := TRUE;
+            END_IF;
+          END_IF;
+        END_FOR;
+        IF NOT VBlocked THEN
+          EXIT;
+        END_IF;
+      END_FOR;
+      IF VBlocked OR (VCursor + VWidth[i] > VUpper) OR (VOpCount >= 45) THEN
+        VValid := FALSE;
+      ELSE
+        VSimLeft[i] := VCursor;
+        VSimRight[i] := VCursor + VWidth[i];
+        VSimPresent[i] := TRUE;
+        VOpCount := VOpCount + 1;
+        VOpKind[VOpCount] := 1;
+        VOpTool[VOpCount] := i;
+        VOpZ[VOpCount] := VCursor + VWidth[i] / 2.0;
+      END_IF;
+    END_IF;
+  END_FOR;
+END_IF;
+
+(* Unload from the low-Z side; higher stored slots block access. *)
+IF VValid THEN
+  FOR VPass := 1 TO 30 DO
+    VPick := 0;
+    FOR i := 1 TO 30 DO
+      IF VSelected[i] AND NOT VProcessed[i] THEN
+        IF VPick = 0 THEN
+          VPick := i;
+        ELSIF VOldZ[i] < VOldZ[VPick] THEN
+          VPick := i;
+        END_IF;
+      END_IF;
+    END_FOR;
+    IF VPick = 0 THEN
+      EXIT;
+    END_IF;
+    i := VPick;
+    FOR j := 1 TO 30 DO
+      IF (j <> i) AND VSimPresent[j] AND
+         (VSimLeft[j] < VSimLeft[i]) AND (VSimRight[j] > VLower) THEN
+        VValid := FALSE;
+      END_IF;
+    END_FOR;
+    FOR k := VSlot[i] + 1 TO 15 DO
+      IF VStored[VDrawer[i],k] THEN
+        VValid := FALSE;
+      END_IF;
+    END_FOR;
+    IF VOpCount >= 45 THEN
+      VValid := FALSE;
+    END_IF;
+    IF NOT VValid THEN
+      EXIT;
+    END_IF;
+    VStored[VDrawer[i],VSlot[i]] := TRUE;
+    VSimPresent[i] := FALSE;
+    VProcessed[i] := TRUE;
+    VOpCount := VOpCount + 1;
+    IF VFinalPresent[i] THEN
+      VOpKind[VOpCount] := 2;
+    ELSE
+      VOpKind[VOpCount] := 3;
+    END_IF;
+    VOpTool[VOpCount] := i;
+    VOpZ[VOpCount] := 0.0;
+  END_FOR;
+END_IF;
+
+(* New and temporary punch loads share a descending physical-Z sequence. *)
+IF VValid THEN
+  FOR i := 1 TO 30 DO
+    VProcessed[i] := FALSE;
+  END_FOR;
+  FOR VPass := 1 TO 30 DO
+    VPick := 0;
+    FOR i := 1 TO 30 DO
+      IF VFinalPresent[i] AND (VSelected[i] OR VIncoming[i]) AND NOT VProcessed[i] THEN
+        IF VPick = 0 THEN
+          VPick := i;
+        ELSIF VFinalZ[i] > VFinalZ[VPick] THEN
+          VPick := i;
+        END_IF;
+      END_IF;
+    END_FOR;
+    IF VPick = 0 THEN
+      EXIT;
+    END_IF;
+    i := VPick;
+    FOR j := 1 TO 30 DO
+      IF VSimPresent[j] AND (VSimLeft[j] < VFinalRight[i]) AND
+         (VSimRight[j] > VLower) THEN
+        VValid := FALSE;
+      END_IF;
+    END_FOR;
+    IF NOT VStored[VDrawer[i],VSlot[i]] THEN
+      VValid := FALSE;
+    END_IF;
+    FOR k := VSlot[i] + 1 TO 15 DO
+      IF VStored[VDrawer[i],k] THEN
+        VValid := FALSE;
+      END_IF;
+    END_FOR;
+    IF VOpCount >= 45 THEN
+      VValid := FALSE;
+    END_IF;
+    IF NOT VValid THEN
+      EXIT;
+    END_IF;
+    VStored[VDrawer[i],VSlot[i]] := FALSE;
+    VSimPresent[i] := TRUE;
+    VSimLeft[i] := VFinalLeft[i];
+    VSimRight[i] := VFinalRight[i];
+    VProcessed[i] := TRUE;
+    VOpCount := VOpCount + 1;
+    VOpKind[VOpCount] := 4;
+    VOpTool[VOpCount] := i;
+    VOpZ[VOpCount] := VFinalZ[i];
+  END_FOR;
+END_IF;
+
+IF VValid THEN
+  FOR i := 1 TO 30 DO
+    IF VMovingDirect[i] THEN
+      FOR j := 1 TO 30 DO
+        IF (j <> i) AND VSimPresent[j] AND
+           (VFinalLeft[i] < VSimRight[j]) AND (VSimLeft[j] < VFinalRight[i]) THEN
+          VValid := FALSE;
+        END_IF;
+      END_FOR;
+      IF VOpCount >= 45 THEN
+        VValid := FALSE;
+      END_IF;
+      IF NOT VValid THEN
+        EXIT;
+      END_IF;
+      VSimLeft[i] := VFinalLeft[i];
+      VSimRight[i] := VFinalRight[i];
+      VOpCount := VOpCount + 1;
+      VOpKind[VOpCount] := 5;
+      VOpTool[VOpCount] := i;
+      VOpZ[VOpCount] := VFinalZ[i];
+    END_IF;
+  END_FOR;
+END_IF;
+
+IF VValid THEN
+  FOR i := 1 TO 30 DO
+    IF VOldPresent[i] OR VIncoming[i] THEN
+      IF VFinalPresent[i] <> VSimPresent[i] THEN
+        VValid := FALSE;
+      ELSIF VFinalPresent[i] THEN
+        IF (ABS(VSimLeft[i] - VFinalLeft[i]) > VEps) OR
+           (ABS(VSimRight[i] - VFinalRight[i]) > VEps) THEN
+          VValid := FALSE;
+        END_IF;
+      END_IF;
+    END_IF;
+  END_FOR;
+END_IF;
+
+IF NOT VValid THEN
+  VOpCount := 0;
+END_IF;
+
+      IF VValid THEN
+        FOR i := 1 TO VOpCount DO
+          IF (VOpKind[i] = 2) OR (VOpKind[i] = 3) OR (VOpKind[i] = 4) THEN
+            IF VSnapshot[VOpTool[i],8] <> '0' THEN
+              VValid := FALSE;
+              RelocateErrorText := 'UNSUPPORTED: drag rotation not verified';
+            END_IF;
+          END_IF;
+        END_FOR;
+      END_IF;
+      IF NOT VValid THEN
+        PlanValid := FALSE;
+        IF RelocateErrorText = '' THEN
+          RelocateErrorText := 'INVALID: V18 physical plan';
+        END_IF;
+      END_IF;
+    END_IF;
+  END_IF;
+
+  PhysicalPunchCount := 0;
+  FOR d := 1 TO 16 DO
+    FOR s := 1 TO 15 DO
+      VExpectedUsed[d,s] := FALSE;
+      VStartLength[d,s] := REAL_TO_LREAL(PunchLength[d,s]);
+    END_FOR;
+  END_FOR;
+  FOR i := 1 TO 15 DO
+    IF PlanOldPresent[i] THEN
+      PhysicalPunchCount := PhysicalPunchCount + 1;
+      IF (PlanDrawer[i] >= 1) AND (PlanDrawer[i] <= 16) AND
+         (PlanSlot[i] >= 1) AND (PlanSlot[i] <= 15) THEN
+        VExpectedUsed[PlanDrawer[i],PlanSlot[i]] := TRUE;
+      END_IF;
+    ELSE
+      FOR j := 1 TO 12 DO
+        IF PFields_Old[i,j] <> '' THEN
+          PlanValid := FALSE;
+          RelocateErrorText := 'INVALID: nonempty physical row';
+        END_IF;
+      END_FOR;
+    END_IF;
+    FOR j := 1 TO 12 DO
+      VProgramSnapshot[i,j] := PFields[i,j];
+      VKeepNewSnapshot[i,j] := Retain_KeepPunchListNew[i,j];
+      VLoadSnapshot[i,j] := Retain_LoadPunchList[i,j];
+      VATCLoadSnapshot[i,j] := Retain_ATCLoadPunchList[i,j];
+      VUnloadSnapshot[i,j] := Retain_UnloadPunchList[i,j];
+      VATCUnloadSnapshot[i,j] := Retain_ATCUnloadPunchList[i,j];
+    END_FOR;
+  END_FOR;
+  FOR d := 1 TO 16 DO
+    FOR s := 1 TO 15 DO
+      IF PunchUsed[d,s] <> VExpectedUsed[d,s] THEN
+        PlanValid := FALSE;
+        RelocateErrorText := 'INVALID: untracked punch inventory';
+      END_IF;
+    END_FOR;
+  END_FOR;
+  FOR i := 1 TO 30 DO
+    IF VOldPresent[i] OR VFinalPresent[i] THEN
+      d := VDrawer[i];
+      s := VSlot[i];
+      IF (d >= 1) AND (d <= 16) AND (s >= 1) AND (s <= 15) THEN
+        VHoleOffset[i] := REAL_TO_LREAL(PunchHoleOffset[d,s]);
+        VConfigLength[i] := REAL_TO_LREAL(PunchLength[d,s]);
+        VConfigHorn[i] := REAL_TO_LREAL(PunchHorn[d,s]);
+        VDrawerPosition[i] := REAL_TO_LREAL(PunchPosition[d,s]);
+        IF PlanValid THEN
+          IF (ABS(VConfigLength[i] - VWidth[i]) > VEps) OR
+             (ABS(VConfigHorn[i] - STRING_TO_LREAL(VSnapshot[i,9])) > VEps) THEN
+            PlanValid := FALSE;
+            RelocateErrorText := 'INVALID: physical punch geometry';
+          END_IF;
+        END_IF;
+        IF (NOT VDirect[i]) AND (VDrawerPosition[i] > VLower) THEN
+          PlanValid := FALSE;
+          RelocateErrorText := 'INVALID: drag drawer Z is not below channel';
+        END_IF;
+      END_IF;
+    END_IF;
+  END_FOR;
+  FOR r := 1 TO 15 DO
+    VRelocateMap[r] := 0;
+    IF Retain_RelocatePunchList[r,3] <> '' THEN
+      FOR i := 1 TO 15 DO
+        IF (VKeepRow[i] > 0) AND
+           (Retain_RelocatePunchList[r,12] = INT_TO_STRING(i)) AND
+           (Retain_RelocatePunchList[r,3] = PFields_Old[i,3]) AND
+           (Retain_RelocatePunchList[r,10] = PFields_Old[i,10]) AND
+           (Retain_RelocatePunchList[r,11] = PFields_Old[i,11]) THEN
+          VRelocateMap[r] := i;
+        END_IF;
+      END_FOR;
+      IF VRelocateMap[r] = 0 THEN
+        PlanValid := FALSE;
+        RelocateErrorText := 'INVALID: relocate list mapping';
+      ELSE
+        FOR j := 1 TO r - 1 DO
+          IF VRelocateMap[j] = VRelocateMap[r] THEN
+            PlanValid := FALSE;
+            RelocateErrorText := 'INVALID: duplicate relocate row';
+          END_IF;
+        END_FOR;
+      END_IF;
+    END_IF;
+  END_FOR;
+  IF Current_Punch_Count <> PhysicalPunchCount THEN
+    PlanValid := FALSE;
+    RelocateErrorText := 'INVALID: physical punch count';
+  END_IF;
+
+  (* Save the immutable physical identity before any worker is started. *)
+  FOR i := 1 TO 15 DO
+    FOR PlanColumnIndex := 1 TO 12 DO
+      PlanSnapshot[i,PlanColumnIndex] := PFields_Old[i,PlanColumnIndex];
+    END_FOR;
+    PlanExpectedPresent[i] := PlanOldPresent[i];
+    PlanExpectedZText[i] := PFields_Old[i,6];
+    PlanHoleOffset[i] := 0.0;
+    IF PlanOldPresent[i] THEN
+      PlanSnapshot[i,12] := INT_TO_STRING(i);
+      IF (PlanDrawer[i] >= 1) AND (PlanDrawer[i] <= 16) AND
+         (PlanSlot[i] >= 1) AND (PlanSlot[i] <= 15) THEN
+        PlanHoleOffset[i] := REAL_TO_LREAL(PunchHoleOffset[PlanDrawer[i],PlanSlot[i]]);
+      END_IF;
+    END_IF;
+  END_FOR;
+  PlanStartZOffset := ZOffset;
+  PlanOperationIndex := 1;
+  RlcDrag_OperationSeq := 0;
+  DragUnloadRequest := FALSE;
+  DragLoadRequest := FALSE;
+  PlanStage := 10;
+
+  IF (NOT PlanValid) OR RelocateError THEN
+    RelocateError := TRUE;
+    RelocateBusy := FALSE;
+    RelocateDone := FALSE;
+    RelocateStartAck := FALSE;
+    initiated := FALSE;
+    PlanCycleActive := FALSE;
+    PlanRuntimeActive := FALSE;
+    PlanStage := 0;
+  ELSE
+    FOR i := 1 TO 15 DO
+      IF PlanOldPresent[i] THEN
+        OldAssignedDrawer[i] := PlanDrawer[i];
+        OldAssignedSlot[i] := PlanSlot[i];
+      ELSE
+        OldAssignedDrawer[i] := 0;
+        OldAssignedSlot[i] := 0;
+      END_IF;
+    END_FOR;
+    PlanCycleActive := TRUE;
+    PlanRuntimeActive := TRUE;
+  END_IF;
+END_IF;
+
+
+(* ------------------------------------------------------------ *)
+(* PAUSE behaviour *)
+(* ------------------------------------------------------------ *)
+IF PlanCycleActive THEN
+  VRuntimeValid := (ZOffset = PlanStartZOffset) AND
+    (REAL_TO_LREAL(Retain_ZParameters[9]) = VLower) AND
+    (REAL_TO_LREAL(Retain_ZParameters[18]) = VUpper);
+  FOR i := 1 TO 15 DO
+    FOR j := 1 TO 12 DO
+      IF (PFields[i,j] <> VProgramSnapshot[i,j]) OR
+         (Retain_KeepPunchListNew[i,j] <> VKeepNewSnapshot[i,j]) OR
+         (Retain_LoadPunchList[i,j] <> VLoadSnapshot[i,j]) OR
+         (Retain_ATCLoadPunchList[i,j] <> VATCLoadSnapshot[i,j]) OR
+         (Retain_UnloadPunchList[i,j] <> VUnloadSnapshot[i,j]) OR
+         (Retain_ATCUnloadPunchList[i,j] <> VATCUnloadSnapshot[i,j]) THEN
+        VRuntimeValid := FALSE;
+      END_IF;
+    END_FOR;
+  END_FOR;
+  FOR d := 1 TO 16 DO
+    FOR s := 1 TO 15 DO
+      IF REAL_TO_LREAL(PunchLength[d,s]) <> VStartLength[d,s] THEN
+        VRuntimeValid := FALSE;
+      END_IF;
+    END_FOR;
+  END_FOR;
+  FOR i := 1 TO 30 DO
+    IF VOldPresent[i] OR VFinalPresent[i] THEN
+      d := VDrawer[i];
+      s := VSlot[i];
+      IF (d < 1) OR (d > 16) OR (s < 1) OR (s > 15) THEN
+        VRuntimeValid := FALSE;
+      ELSE
+        IF (REAL_TO_LREAL(PunchHoleOffset[d,s]) <> VHoleOffset[i]) OR
+           (REAL_TO_LREAL(PunchHorn[d,s]) <> VConfigHorn[i]) OR
+           (pDrawerName[d] <> VSnapshot[i,3]) THEN
+          VRuntimeValid := FALSE;
+        END_IF;
+        IF NOT VDirect[i] THEN
+          IF REAL_TO_LREAL(PunchPosition[d,s]) <> VDrawerPosition[i] THEN
+            VRuntimeValid := FALSE;
+          END_IF;
+        END_IF;
+      END_IF;
+    END_IF;
+  END_FOR;
+  FOR r := 1 TO 15 DO
+    IF VRelocateMap[r] > 0 THEN
+      i := VRelocateMap[r];
+      IF (Retain_RelocatePunchList[r,3] <> VSnapshot[i,3]) OR
+         (Retain_RelocatePunchList[r,10] <> INT_TO_STRING(VDrawer[i])) OR
+         (Retain_RelocatePunchList[r,11] <> INT_TO_STRING(VSlot[i])) OR
+         (Retain_RelocatePunchList[r,12] <> INT_TO_STRING(i)) THEN
+        VRuntimeValid := FALSE;
+      END_IF;
+    ELSIF Retain_RelocatePunchList[r,3] <> '' THEN
+      VRuntimeValid := FALSE;
+    END_IF;
+    VRow := 0;
+    FOR i := 1 TO 15 DO
+      IF VKeepRow[i] = r THEN
+        VRow := i;
+      END_IF;
+    END_FOR;
+    IF VRow > 0 THEN
+      IF (Retain_KeepPunchList[r,3] <> VSnapshot[VRow,3]) OR
+         (Retain_KeepPunchList[r,10] <> INT_TO_STRING(VDrawer[VRow])) OR
+         (Retain_KeepPunchList[r,11] <> INT_TO_STRING(VSlot[VRow])) OR
+         (Retain_KeepPunchList[r,12] <> INT_TO_STRING(VRow)) THEN
+        VRuntimeValid := FALSE;
+      END_IF;
+    ELSIF Retain_KeepPunchList[r,3] <> '' THEN
+      VRuntimeValid := FALSE;
+    END_IF;
+  END_FOR;
+  IF NOT VRuntimeValid THEN
+    DragUnloadRequest := FALSE;
+    DragLoadRequest := FALSE;
+    RelocateBusy := FALSE;
+    RelocateDone := FALSE;
+    RelocateStartAck := FALSE;
+    RelocateError := TRUE;
+    RelocateErrorText := 'INVALID: V18 program or configuration changed';
+    PlanCycleActive := FALSE;
+    PlanRuntimeActive := FALSE;
+    PlanStage := 0;
+    initiated := FALSE;
+    General_Stop := TRUE;
+    lastStartCmd := RelocateStartCmd;
+    RETURN;
+  END_IF;
+END_IF;
+IF PlanCycleActive THEN
+  IF (PlanStage = 30) AND TempDragUnloadDone THEN
+    PendingUnloadDone := TRUE;
+  END_IF;
+  IF (PlanStage = 40) AND TempDragLoadDone THEN
+    PendingLoadDone := TRUE;
+  END_IF;
+END_IF;
+IF PlanCycleActive AND (TempDragUnloadError OR TempDragLoadError) THEN
+  DragUnloadRequest := FALSE;
+  DragLoadRequest := FALSE;
+  RelocateBusy := FALSE;
+  RelocateDone := FALSE;
+  RelocateStartAck := FALSE;
+  RelocateError := TRUE;
+  RelocateErrorText := 'WORKER: error';
+  PlanCycleActive := FALSE;
+  PlanRuntimeActive := FALSE;
+  PlanStage := 0;
+  initiated := FALSE;
+  General_Stop := TRUE;
+  lastStartCmd := RelocateStartCmd;
+  RETURN;
+END_IF;
+IF initiated AND (NOT AutoRunEnable) THEN
+  lastStartCmd := RelocateStartCmd;
+  RETURN;
+END_IF;
+
+
+(* ------------------------------------------------------------ *)
+(* MAIN STATE MACHINE *)
+(* ------------------------------------------------------------ *)
+(* V18 operation dispatch. *)
+IF initiated THEN
+  CASE PlanStage OF
+    10:
+      DragUnloadRequest := FALSE;
+      DragLoadRequest := FALSE;
+      VRuntimeValid := (ZOffset = PlanStartZOffset) AND
+        (REAL_TO_LREAL(Retain_ZParameters[9]) = VLower) AND
+        (REAL_TO_LREAL(Retain_ZParameters[18]) = VUpper);
+      VObservedCount := 0;
+      FOR d := 1 TO 16 DO
+        FOR s := 1 TO 15 DO
+          VExpectedUsed[d,s] := FALSE;
+          IF PunchLength[d,s] <> VStartLength[d,s] THEN
+            VRuntimeValid := FALSE;
+          END_IF;
+        END_FOR;
+      END_FOR;
+      FOR i := 1 TO 15 DO
+        VSeenRow[i] := FALSE;
+        FOR j := 1 TO 12 DO
+          IF PFields[i,j] <> VProgramSnapshot[i,j] THEN
+            VRuntimeValid := FALSE;
+          END_IF;
+        END_FOR;
+      END_FOR;
+      FOR i := 1 TO 30 DO
+        IF VOldPresent[i] OR VFinalPresent[i] THEN
+          d := VDrawer[i];
+          s := VSlot[i];
+          IF (d < 1) OR (d > 16) OR (s < 1) OR (s > 15) THEN
+            VRuntimeValid := FALSE;
+          ELSE
+            IF (REAL_TO_LREAL(PunchHoleOffset[d,s]) <> VHoleOffset[i]) OR
+               (PunchLength[d,s] <> VConfigLength[i]) OR
+               (pDrawerName[d] <> VSnapshot[i,3]) THEN
+              VRuntimeValid := FALSE;
+            END_IF;
+            IF NOT VDirect[i] THEN
+              IF (REAL_TO_LREAL(PunchPosition[d,s]) <> VDrawerPosition[i]) OR
+                 (VDrawerPosition[i] > VLower) THEN
+                VRuntimeValid := FALSE;
+              END_IF;
+            END_IF;
+            VRow := VCurrentRow[i];
+            IF VRow > 0 THEN
+              IF VRow > 15 THEN
+                VRuntimeValid := FALSE;
+              ELSE
+                IF VSeenRow[VRow] THEN
+                  VRuntimeValid := FALSE;
+                END_IF;
+                VSeenRow[VRow] := TRUE;
+                VExpectedUsed[d,s] := TRUE;
+                VObservedCount := VObservedCount + 1;
+                FOR j := 1 TO 11 DO
+                  IF (j = 3) OR (j = 6) OR (j = 7) OR
+                     (j = 8) OR (j = 9) OR (j = 10) OR (j = 11) THEN
+                    IF PFields_Old[VRow,j] <> VSnapshot[i,j] THEN
+                      VRuntimeValid := FALSE;
+                    END_IF;
+                  END_IF;
+                END_FOR;
+                IF (NOT PunchUsed[d,s]) OR
+                   (OldAssignedDrawer[VRow] <> d) OR (OldAssignedSlot[VRow] <> s) THEN
+                  VRuntimeValid := FALSE;
+                END_IF;
+              END_IF;
+            ELSIF PunchUsed[d,s] THEN
+              VRuntimeValid := FALSE;
+            END_IF;
+          END_IF;
+        END_IF;
+      END_FOR;
+      FOR i := 1 TO 15 DO
+        IF (PFields_Old[i,3] <> '') <> VSeenRow[i] THEN
+          VRuntimeValid := FALSE;
+        END_IF;
+        IF NOT VSeenRow[i] THEN
+          FOR j := 1 TO 12 DO
+            IF PFields_Old[i,j] <> '' THEN
+              VRuntimeValid := FALSE;
+            END_IF;
+          END_FOR;
+          FOR d := 1 TO 16 DO
+            FOR s := 1 TO 15 DO
+              IF PunchUsed[d,s] <> VExpectedUsed[d,s] THEN
+                VRuntimeValid := FALSE;
+              END_IF;
+            END_FOR;
+          END_FOR;
+        END_IF;
+      END_FOR;
+      IF Current_Punch_Count <> VObservedCount THEN
+        VRuntimeValid := FALSE;
+      END_IF;
+      IF NOT VRuntimeValid THEN
+        RelocateError := TRUE;
+        RelocateErrorText := 'INVALID: V18 physical inventory changed';
+      ELSIF PlanOperationIndex > VOpCount THEN
+        PlanStage := 60;
+      ELSE
+        VWorkingTool := VOpTool[PlanOperationIndex];
+        IF (VWorkingTool < 1) OR (VWorkingTool > 30) THEN
+          RelocateError := TRUE;
+          RelocateErrorText := 'INVALID: V18 operation tool';
+        ELSE
+          d := VDrawer[VWorkingTool];
+          s := VSlot[VWorkingTool];
+          VWorkingRow := VCurrentRow[VWorkingTool];
+          CASE VOpKind[PlanOperationIndex] OF
+            1, 5:
+              IF (NOT VDirect[VWorkingTool]) OR (VWorkingRow < 1) OR
+                 (VWorkingRow > 15) OR (VKeepRow[VWorkingTool] < 1) THEN
+                RelocateError := TRUE;
+                RelocateErrorText := 'INVALID: V18 direct operation';
+              ELSE
+                FOR j := 1 TO 12 DO
+                  PlanDirectData[1,j] := PFields_Old[VWorkingRow,j];
+                END_FOR;
+                PlanDirectData[1,12] := INT_TO_STRING(VWorkingRow);
+                RelocateCount := 1;
+                Current_PunchIndex := 1;
+                RelocateActive[1] := TRUE;
+                RelocateDoneArr[1] := FALSE;
+                RelocateTargetZ[1] := VOpZ[PlanOperationIndex] - VHoleOffset[VWorkingTool];
+                Local_Shuttle_State := Shuttle_States.PRG_Proccesing;
+                PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_INIT_START;
+                PlanStage := 20;
+              END_IF;
+            2, 3:
+              IF VDirect[VWorkingTool] OR (VWorkingRow < 1) OR (VWorkingRow > 15) THEN
+                RelocateError := TRUE;
+                RelocateErrorText := 'INVALID: V18 unload operation';
+              ELSE
+                FOR k := s + 1 TO 15 DO
+                  IF (PunchLength[d,k] > 0.0) AND (NOT PunchUsed[d,k]) THEN
+                    RelocateError := TRUE;
+                    RelocateErrorText := 'INVALID: unload drawer blocked';
+                  END_IF;
+                END_FOR;
+                IF NOT RelocateError THEN
+                  RlcDrag_OldIndex := VWorkingRow;
+                  RlcDrag_Drawer := d;
+                  RlcDrag_Slot := s;
+                  RlcDrag_OperationSeq := PlanOperationIndex;
+                  RlcDrag_UnloadPermanent := (VOpKind[PlanOperationIndex] = 3);
+                  RlcDrag_UnloadListRow := 0;
+                  IF RlcDrag_UnloadPermanent AND (VWorkingTool <= 15) THEN
+                    RlcDrag_UnloadListRow := PlanOldUnloadRow[VWorkingTool];
+                  END_IF;
+                  FOR j := 1 TO 12 DO
+                    RlcDrag_PunchSnapshot[j] := PFields_Old[VWorkingRow,j];
+                  END_FOR;
+                  RlcDrag_PunchSnapshot[12] := INT_TO_STRING(VWorkingRow);
+                  DragUnloadRequest := TRUE;
+                  PlanStage := 30;
+                END_IF;
+              END_IF;
+            4:
+              IF VDirect[VWorkingTool] OR (VWorkingRow <> 0) OR PunchUsed[d,s] THEN
+                RelocateError := TRUE;
+                RelocateErrorText := 'INVALID: V18 load operation';
+              ELSE
+                FOR k := s + 1 TO 15 DO
+                  IF (PunchLength[d,k] > 0.0) AND (NOT PunchUsed[d,k]) THEN
+                    RelocateError := TRUE;
+                    RelocateErrorText := 'INVALID: load drawer blocked';
+                  END_IF;
+                END_FOR;
+                VWorkingRow := 0;
+                FOR j := 1 TO 15 DO
+                  IF (VWorkingRow = 0) AND (PFields_Old[j,3] = '') THEN
+                    VWorkingRow := j;
+                  END_IF;
+                END_FOR;
+                IF VWorkingRow = 0 THEN
+                  RelocateError := TRUE;
+                  RelocateErrorText := 'INVALID: no temporary physical row';
+                END_IF;
+                IF NOT RelocateError THEN
+                  RlcDrag_OldIndex := VWorkingRow;
+                  RlcDrag_Drawer := d;
+                  RlcDrag_Slot := s;
+                  RlcDrag_OperationSeq := PlanOperationIndex;
+                  RlcDrag_TargetProgramZ := VOpZ[PlanOperationIndex] -
+                    ZOffset - VHoleOffset[VWorkingTool];
+                  FOR j := 1 TO 12 DO
+                    RlcDrag_PunchSnapshot[j] := VSnapshot[VWorkingTool,j];
+                  END_FOR;
+                  RlcDrag_PunchSnapshot[12] := INT_TO_STRING(VWorkingRow);
+                  DragLoadRequest := TRUE;
+                  PlanStage := 40;
+                END_IF;
+              END_IF;
+            ELSE
+              RelocateError := TRUE;
+              RelocateErrorText := 'INVALID: V18 operation kind';
+          END_CASE;
+        END_IF;
+      END_IF;
+
+    30:
+      IF TempDragUnloadError THEN
+        RelocateError := TRUE;
+        RelocateErrorText := 'WORKER: drag unload';
+      ELSIF PendingUnloadDone THEN
+        PendingUnloadDone := FALSE;
+        DragUnloadRequest := FALSE;
+        d := VDrawer[VWorkingTool];
+        s := VSlot[VWorkingTool];
+        FOR j := 1 TO 12 DO
+          IF PFields_Old[VWorkingRow,j] <> '' THEN
+            RelocateError := TRUE;
+          END_IF;
+        END_FOR;
+        IF PunchUsed[d,s] OR (OldAssignedDrawer[VWorkingRow] <> 0) OR
+           (OldAssignedSlot[VWorkingRow] <> 0) OR
+           (Current_Punch_Count <> VObservedCount - 1) THEN
+          RelocateError := TRUE;
+        END_IF;
+        IF RelocateError THEN
+          RelocateErrorText := 'INVALID: V18 unload commit';
+        ELSIF RlcDrag_UnloadPermanent THEN
+          r := RlcDrag_UnloadListRow;
+          IF (r < 1) OR (r > 15) THEN
+            RelocateError := TRUE;
+          ELSE
+            IF (Retain_UnloadPunchList[r,12] <> INT_TO_STRING(VWorkingRow)) OR
+               (Retain_UnloadPunchList[r,3] <> VSnapshot[VWorkingTool,3]) OR
+               (Retain_UnloadPunchList[r,10] <> INT_TO_STRING(d)) OR
+               (Retain_UnloadPunchList[r,11] <> INT_TO_STRING(s)) OR
+               (Retain_ATCUnloadPunchList[r,1] <> VSnapshot[VWorkingTool,3]) OR
+               (Retain_ATCUnloadPunchList[r,2] <> INT_TO_STRING(d)) OR
+               (Retain_ATCUnloadPunchList[r,3] <> INT_TO_STRING(s)) OR
+               (Retain_ATCUnloadPunchList[r,12] <> INT_TO_STRING(VWorkingRow)) THEN
+              RelocateError := TRUE;
+            ELSE
+              FOR j := 1 TO 12 DO
+                Retain_UnloadPunchList[r,j] := '';
+                Retain_ATCUnloadPunchList[r,j] := '';
+                VUnloadSnapshot[r,j] := '';
+                VATCUnloadSnapshot[r,j] := '';
+              END_FOR;
+            END_IF;
+          END_IF;
+          IF RelocateError THEN
+            RelocateErrorText := 'INVALID: V18 unload list mapping';
+          END_IF;
+        END_IF;
+        IF NOT RelocateError THEN
+          VCurrentRow[VWorkingTool] := 0;
+          PlanOperationIndex := PlanOperationIndex + 1;
+          PlanStage := 50;
+        END_IF;
+      END_IF;
+
+    40:
+      IF TempDragLoadError THEN
+        RelocateError := TRUE;
+        RelocateErrorText := 'WORKER: drag load';
+      ELSIF PendingLoadDone THEN
+        PendingLoadDone := FALSE;
+        DragLoadRequest := FALSE;
+        d := VDrawer[VWorkingTool];
+        s := VSlot[VWorkingTool];
+        IF (PFields_Old[VWorkingRow,3] <> VSnapshot[VWorkingTool,3]) OR
+           (PFields_Old[VWorkingRow,7] <> VSnapshot[VWorkingTool,7]) OR
+           (PFields_Old[VWorkingRow,8] <> VSnapshot[VWorkingTool,8]) OR
+           (PFields_Old[VWorkingRow,9] <> VSnapshot[VWorkingTool,9]) OR
+           (PFields_Old[VWorkingRow,10] <> INT_TO_STRING(d)) OR
+           (PFields_Old[VWorkingRow,11] <> INT_TO_STRING(s)) OR
+           (PFields_Old[VWorkingRow,6] = '') OR (NOT PunchUsed[d,s]) OR
+           (OldAssignedDrawer[VWorkingRow] <> d) OR (OldAssignedSlot[VWorkingRow] <> s) OR
+           (Current_Punch_Count <> VObservedCount + 1) THEN
+          RelocateError := TRUE;
+        ELSIF ABS(STRING_TO_LREAL(PFields_Old[VWorkingRow,6]) - RlcDrag_TargetProgramZ) > VEps THEN
+          RelocateError := TRUE;
+        END_IF;
+        IF RelocateError THEN
+          RelocateErrorText := 'INVALID: V18 load commit';
+        ELSIF VLoadRow[VWorkingTool] > 0 THEN
+          r := VLoadRow[VWorkingTool];
+          IF (r > 15) OR (VFinalRow[VWorkingTool] < 1) OR (VFinalRow[VWorkingTool] > 15) THEN
+            RelocateError := TRUE;
+          ELSE
+            IF (Retain_LoadPunchList[r,12] <> INT_TO_STRING(VFinalRow[VWorkingTool])) OR
+               (Retain_LoadPunchList[r,3] <> VSnapshot[VWorkingTool,3]) OR
+               (Retain_LoadPunchList[r,10] <> INT_TO_STRING(d)) OR
+               (Retain_LoadPunchList[r,11] <> INT_TO_STRING(s)) OR
+               (Retain_ATCLoadPunchList[r,1] <> VSnapshot[VWorkingTool,3]) OR
+               (Retain_ATCLoadPunchList[r,2] <> INT_TO_STRING(d)) OR
+               (Retain_ATCLoadPunchList[r,3] <> INT_TO_STRING(s)) OR
+               (Retain_ATCLoadPunchList[r,12] <> INT_TO_STRING(VFinalRow[VWorkingTool])) THEN
+              RelocateError := TRUE;
+            ELSE
+              FOR j := 1 TO 12 DO
+                Retain_LoadPunchList[r,j] := '';
+                Retain_ATCLoadPunchList[r,j] := '';
+                VLoadSnapshot[r,j] := '';
+                VATCLoadSnapshot[r,j] := '';
+              END_FOR;
+            END_IF;
+          END_IF;
+          IF RelocateError THEN
+            RelocateErrorText := 'INVALID: V18 load list mapping';
+          END_IF;
+        END_IF;
+        IF NOT RelocateError THEN
+          VCurrentRow[VWorkingTool] := VWorkingRow;
+          FOR j := 1 TO 12 DO
+            VSnapshot[VWorkingTool,j] := PFields_Old[VWorkingRow,j];
+          END_FOR;
+          IF VKeepRow[VWorkingTool] > 0 THEN
+            Retain_KeepPunchList[VKeepRow[VWorkingTool],6] := PFields_Old[VWorkingRow,6];
+            FOR r := 1 TO 15 DO
+              IF VRelocateMap[r] = VWorkingTool THEN
+                Retain_RelocatePunchList[r,6] := PFields_Old[VWorkingRow,6];
+              END_IF;
+            END_FOR;
+          END_IF;
+          PlanOperationIndex := PlanOperationIndex + 1;
+          PlanStage := 50;
+        END_IF;
+      END_IF;
+
+    50:
+      DragUnloadRequest := FALSE;
+      DragLoadRequest := FALSE;
+      PlanStage := 10;
+
+  END_CASE;
+
+  IF PlanStage = 60 THEN
+      VRuntimeValid := TRUE;
+      FOR i := 1 TO 15 DO
+        VSeenRow[i] := FALSE;
+        VFinalDrawer[i] := 0;
+        VFinalSlot[i] := 0;
+        VRelocateMap[i] := 0;
+        FOR j := 1 TO 12 DO
+          VFinalData[i,j] := '';
+        END_FOR;
+      END_FOR;
+      FOR i := 1 TO 30 DO
+        VRow := VCurrentRow[i];
+        IF VRow > 0 THEN
+          VTarget := VFinalRow[i];
+          IF (VRow > 15) OR (VTarget < 1) OR (VTarget > 15) OR (NOT VFinalPresent[i]) THEN
+            VRuntimeValid := FALSE;
+          ELSE
+            IF VSeenRow[VTarget] THEN
+              VRuntimeValid := FALSE;
+            ELSE
+              VSeenRow[VTarget] := TRUE;
+              IF PFields_Old[VRow,6] = '' THEN
+                VRuntimeValid := FALSE;
+              ELSIF ABS(STRING_TO_LREAL(PFields_Old[VRow,6]) + ZOffset +
+                        VHoleOffset[i] - VFinalZ[i]) > VEps THEN
+                VRuntimeValid := FALSE;
+              END_IF;
+              FOR j := 1 TO 12 DO
+                VFinalData[VTarget,j] := VProgramSnapshot[VTarget,j];
+              END_FOR;
+              VFinalData[VTarget,10] := INT_TO_STRING(VDrawer[i]);
+              VFinalData[VTarget,11] := INT_TO_STRING(VSlot[i]);
+              VFinalData[VTarget,12] := INT_TO_STRING(VTarget);
+              VFinalDrawer[VTarget] := VDrawer[i];
+              VFinalSlot[VTarget] := VSlot[i];
+            END_IF;
+          END_IF;
+        ELSIF VFinalPresent[i] AND (NOT VDirect[i]) THEN
+          VRuntimeValid := FALSE;
+        END_IF;
+      END_FOR;
+      FOR r := 1 TO 15 DO
+        IF Retain_RelocatePunchList[r,3] <> '' THEN
+          FOR i := 1 TO 15 DO
+            IF (VKeepRow[i] > 0) AND (Retain_RelocatePunchList[r,12] = INT_TO_STRING(i)) AND
+               (Retain_RelocatePunchList[r,3] = VSnapshot[i,3]) THEN
+              VRelocateMap[r] := i;
+            END_IF;
+          END_FOR;
+          IF VRelocateMap[r] = 0 THEN
+            VRuntimeValid := FALSE;
+          END_IF;
+        END_IF;
+      END_FOR;
+      IF NOT VRuntimeValid THEN
+        RelocateError := TRUE;
+        RelocateErrorText := 'INVALID: V18 final inventory mapping';
+      ELSE
+        FOR i := 1 TO 15 DO
+          FOR j := 1 TO 12 DO
+            PFields_Old[i,j] := VFinalData[i,j];
+          END_FOR;
+          OldAssignedDrawer[i] := VFinalDrawer[i];
+          OldAssignedSlot[i] := VFinalSlot[i];
+        END_FOR;
+        FOR i := 1 TO 15 DO
+          IF VKeepRow[i] > 0 THEN
+            r := VKeepRow[i];
+            VTarget := VFinalRow[i];
+            FOR j := 1 TO 12 DO
+              Retain_KeepPunchList[r,j] := VFinalData[VTarget,j];
+            END_FOR;
+          END_IF;
+        END_FOR;
+        FOR r := 1 TO 15 DO
+          IF VRelocateMap[r] > 0 THEN
+            VTarget := VFinalRow[VRelocateMap[r]];
+            FOR j := 1 TO 12 DO
+              Retain_RelocatePunchList[r,j] := VFinalData[VTarget,j];
+            END_FOR;
+          END_IF;
+        END_FOR;
+        RelocateBusy := FALSE;
+        RelocateDone := TRUE;
+        RelocateStartAck := FALSE;
+        initiated := FALSE;
+        PlanCycleActive := FALSE;
+        PlanRuntimeActive := FALSE;
+        PlanStage := 0;
+      END_IF;
+  END_IF;
+END_IF;
+
+IF initiated AND (PlanStage = 20) THEN
+
+  (* V12: Mevcut punch icin PunchHoleOffset (fiziksel konum kaymasi) *)
+  HoleIdxOk := FALSE;
+  CurrentHoleOffset := 0.0;
+  IF (Current_PunchIndex >= 1) AND (Current_PunchIndex <= 15) THEN
+    HoleDrawerNo := STRING_TO_INT(PlanDirectData[Current_PunchIndex,10]);
+    HoleSlotNo := STRING_TO_INT(PlanDirectData[Current_PunchIndex,11]);
+    IF (HoleDrawerNo >= 1) AND (HoleDrawerNo <= 16) AND (HoleSlotNo >= 1) AND (HoleSlotNo <= 15) THEN
+      CurrentHoleOffset := REAL_TO_LREAL(PunchHoleOffset[HoleDrawerNo, HoleSlotNo]);
+      HoleIdxOk := TRUE;
+    END_IF;
+  END_IF;
+
+  CASE Local_Shuttle_State OF
+
+    Shuttle_States.PRG_Proccesing:
+
+      CASE PRelocate_SH_SubStates OF
+
+        PunchRelocate_SH_SubState.PRSH_IDLE:
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_INIT_START;
+
+        PunchRelocate_SH_SubState.PRSH_INIT_START:
+          IF (Current_PunchIndex >= 1) AND (Current_PunchIndex <= RelocateCount) THEN
+            IF PlanDirectData[Current_PunchIndex,3] <> '' THEN
+              PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_CHECK_LIST_EMPTY;
+            ELSE
+              PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_COMMIT_NEXT_INDEX;
+            END_IF;
+          ELSE
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_FINISHED;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_CHECK_LIST_EMPTY:
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PREP_CURRENT_INDEX;
+
+        PunchRelocate_SH_SubState.PRSH_PREP_CURRENT_INDEX:
+          IF HoleIdxOk THEN
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ANALYZE_LOAD_SOURCE;
+          ELSE
+            RelocateError := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ERROR;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_ANALYZE_LOAD_SOURCE:
+          IF PlanDirectData[Current_PunchIndex,3] <> '' THEN
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ANALYZE_DRAWER_NO;
+          ELSE
+            RelocateError := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ERROR;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_ANALYZE_DRAWER_NO:
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ANALYZE_PICK_Z;
+
+        PunchRelocate_SH_SubState.PRSH_ANALYZE_PICK_Z:
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ANALYZE_SAFE_POS;
+
+        PunchRelocate_SH_SubState.PRSH_ANALYZE_SAFE_POS:
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ANALYZE_NEXT_SAFE_POS;
+
+        PunchRelocate_SH_SubState.PRSH_ANALYZE_NEXT_SAFE_POS:
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN1_CHECK_INSIDE;
+
+        PunchRelocate_SH_SubState.PRSH_PIN1_CHECK_INSIDE:
+          IF Fmsc_PLC_IO.Shuttle_Pin1_Inside THEN
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_CHECK_INSIDE;
+          ELSE
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN1_MOVE_INSIDE_CMD;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_PIN1_MOVE_INSIDE_CMD:
+          Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := TRUE;
+          Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN1_WAIT_INSIDE;
+
+        PunchRelocate_SH_SubState.PRSH_PIN1_WAIT_INSIDE:
+          IF Fmsc_PLC_IO.Shuttle_Pin1_Inside THEN
+            Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_CHECK_INSIDE;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_PIN2_CHECK_INSIDE:
+          IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_SAFE_REQ;
+          ELSE
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_MOVE_INSIDE_CMD;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_PIN2_MOVE_INSIDE_CMD:
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := TRUE;
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_WAIT_INSIDE;
+
+        PunchRelocate_SH_SubState.PRSH_PIN2_WAIT_INSIDE:
+          IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
+            Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_SAFE_REQ;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_DX_SAFE_REQ:
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+          SH_DX_MoveRequested := TRUE;
+          SH_DX_Done := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_SAFE_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_DX_SAFE_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+            SH_DX_MoveRequested := FALSE;
+            SH_DX_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DR_PICK_REQ;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_DR_PICK_REQ:
+          tmpDrawerNo := 0;
+          IF PlanDirectData[Current_PunchIndex,10] <> '' THEN
+            tmpDrawerNo := STRING_TO_INT(PlanDirectData[Current_PunchIndex,10]);
+          END_IF;
+
+          IF tmpDrawerNo <> 0 THEN
+            arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam6[tmpDrawerNo]);
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+            SH_DR_MoveRequested := TRUE;
+            SH_DR_Done := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DR_PICK_WAIT;
+          ELSE
+            RelocateError := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ERROR;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_DR_PICK_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+            SH_DR_MoveRequested := FALSE;
+            SH_DR_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_Z_PICK_REQ;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_Z_PICK_REQ:
+          tmpCurrentPos := 0.0;
+          IF PlanDirectData[Current_PunchIndex,6] <> '' THEN
+            tmpCurrentPos := STRING_TO_LREAL(PlanDirectData[Current_PunchIndex,6]) + ZOffset;
+          END_IF;
+
+          arAxes[EN_Axes.ATC_Z].TargetPos := tmpCurrentPos + CurrentHoleOffset;
+          arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+          SH_Z_MoveRequested := TRUE;
+          SH_Z_Done := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_Z_PICK_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_Z_PICK_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+            SH_Z_MoveRequested := FALSE;
+            SH_Z_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_PICK_ALIGN_REQ;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_DX_PICK_ALIGN_REQ:
+          tmpDrawerNo := 0;
+          IF PlanDirectData[Current_PunchIndex,10] <> '' THEN
+            tmpDrawerNo := STRING_TO_INT(PlanDirectData[Current_PunchIndex,10]);
+          END_IF;
+
+          IF tmpDrawerNo <> 0 THEN
+            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam8[tmpDrawerNo]);
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+            SH_DX_MoveRequested := TRUE;
+            SH_DX_Done := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_PICK_ALIGN_WAIT;
+          ELSE
+            RelocateError := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ERROR;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_DX_PICK_ALIGN_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+            SH_DX_MoveRequested := FALSE;
+            SH_DX_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN1_OUT_CMD;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_PIN1_OUT_CMD:
+          Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
+          Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := TRUE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN1_OUT_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_PIN1_OUT_WAIT:
+          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+            Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_CLAMP_OFF_CMD;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_CLAMP_OFF_CMD:
+          Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_CLAMP_OFF_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_CLAMP_OFF_WAIT:
+          IF NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok THEN
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_OUT_CMD;
+          END_IF;
+        PunchRelocate_SH_SubState.PRSH_PIN2_OUT_CMD:
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := TRUE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_OUT_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_PIN2_OUT_WAIT:
+          IF Fmsc_PLC_IO.Shuttle_Pin2_Outside THEN
+            Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DR_WITHDRAW_SLOW_REQ;
+          END_IF;
+
+
+        PunchRelocate_SH_SubState.PRSH_DR_WITHDRAW_SLOW_REQ:
+          arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
+          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos - TO_LREAL(Retain_DRParameters[4]);
+          arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+          SH_DR_MoveRequested := TRUE;
+          SH_DR_Done := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DR_WITHDRAW_SLOW_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_DR_WITHDRAW_SLOW_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+            SH_DR_MoveRequested := FALSE;
+            SH_DR_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_REQ;
+          END_IF;
+
+		  PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_REQ:
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+          SH_DX_MoveRequested := TRUE;
+          SH_DX_Done := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_WAIT;
+
+          PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+            SH_DX_MoveRequested := FALSE;
+            SH_DX_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_Z_RELOCATE_SAFE_REQ;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_Z_RELOCATE_SAFE_REQ:
+          IF (RelocateTargetZ[Current_PunchIndex] + CurrentHoleOffset) > REAL_TO_LREAL(Retain_ZParameters[18]) THEN
+            RelocateError := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ERROR;
+          ELSE
+            arAxes[EN_Axes.ATC_Z].TargetPos := RelocateTargetZ[Current_PunchIndex] + CurrentHoleOffset;
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+            SH_Z_MoveRequested := TRUE;
+            SH_Z_Done := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_Z_RELOCATE_SAFE_WAIT;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_Z_RELOCATE_SAFE_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+            SH_Z_MoveRequested := FALSE;
+            SH_Z_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_PLACE_ALIGN_REQ;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_DX_PLACE_ALIGN_REQ:
+          tmpDrawerNo := 0;
+          IF PlanDirectData[Current_PunchIndex,10] <> '' THEN
+            tmpDrawerNo := STRING_TO_INT(PlanDirectData[Current_PunchIndex,10]);
+          END_IF;
+
+          IF tmpDrawerNo <> 0 THEN
+            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam8[tmpDrawerNo]);
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+            SH_DX_MoveRequested := TRUE;
+            SH_DX_Done := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_PLACE_ALIGN_WAIT;
+          ELSE
+            RelocateError := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ERROR;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_DX_PLACE_ALIGN_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+            SH_DX_MoveRequested := FALSE;
+            SH_DX_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DR_INSERT_SLOW_REQ;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_DR_INSERT_SLOW_REQ:
+          arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
+          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[4]);
+          arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+          SH_DR_MoveRequested := TRUE;
+          SH_DR_Done := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DR_INSERT_SLOW_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_DR_INSERT_SLOW_WAIT:
+          IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= KeepPosEps THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+            SH_DR_MoveRequested := FALSE;
+            SH_DR_Done := TRUE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_CLAMP_ON_CMD;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_CLAMP_ON_CMD:
+          Fmsc_PLC_IO.Press_Upper_ClampOn := TRUE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_CLAMP_ON_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_CLAMP_ON_WAIT:
+          IF Fmsc_PLC_IO.Press_Upper_Clamp_Ok THEN
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_IN_CMD;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_PIN2_IN_CMD:
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := TRUE;
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_IN_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_PIN2_IN_WAIT:
+          IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
+            Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN1_IN_CMD;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_PIN1_IN_CMD:
+          Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := TRUE;
+          Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN1_IN_WAIT;
+
+        PunchRelocate_SH_SubState.PRSH_PIN1_IN_WAIT:
+          IF Fmsc_PLC_IO.Shuttle_Pin1_Inside THEN
+            Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_COMMIT_UPDATE_PFIELDS;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_COMMIT_UPDATE_PFIELDS:
+          CommitOldIndex := 0;
+
+          IF PlanDirectData[Current_PunchIndex,12] <> '' THEN
+            CommitOldIndex :=
+              STRING_TO_INT(
+                PlanDirectData[Current_PunchIndex,12]
+              );
+          END_IF;
+
+          (* ---------------------------------------------------------- *)
+          (* Validate original PFields_Old index                       *)
+          (* ---------------------------------------------------------- *)
+          VRuntimeValid := FALSE;
+          IF (CommitOldIndex >= 1) AND (CommitOldIndex <= 15) AND
+             (VWorkingTool >= 1) AND (VWorkingTool <= 30) THEN
+            IF CommitOldIndex = VWorkingRow THEN
+              VRuntimeValid :=
+                (PFields_Old[CommitOldIndex,3] = VSnapshot[VWorkingTool,3]) AND
+                (PFields_Old[CommitOldIndex,6] = VSnapshot[VWorkingTool,6]) AND
+                (PFields_Old[CommitOldIndex,7] = VSnapshot[VWorkingTool,7]) AND
+                (PFields_Old[CommitOldIndex,8] = VSnapshot[VWorkingTool,8]) AND
+                (PFields_Old[CommitOldIndex,9] = VSnapshot[VWorkingTool,9]) AND
+                (PFields_Old[CommitOldIndex,10] = VSnapshot[VWorkingTool,10]) AND
+                (PFields_Old[CommitOldIndex,11] = VSnapshot[VWorkingTool,11]);
+            END_IF;
+          END_IF;
+          IF VRuntimeValid THEN
+
+            (* -------------------------------------------------------- *)
+            (* Update live/current punch data in PFields_Old            *)
+            (* -------------------------------------------------------- *)
+            PFields_Old[CommitOldIndex,5] :=
+              PlanDirectData[Current_PunchIndex,5];
+
+            PFields_Old[CommitOldIndex,6] :=
+              LREAL_TO_STRING(
+                RelocateTargetZ[Current_PunchIndex] - ZOffset
+              );
+
+            PFields_Old[CommitOldIndex,10] :=
+              PlanDirectData[Current_PunchIndex,10];
+
+            PFields_Old[CommitOldIndex,11] :=
+              PlanDirectData[Current_PunchIndex,11];
+
+            PFields_Old[CommitOldIndex,12] :=
+              PlanDirectData[Current_PunchIndex,12];
+
+            (* -------------------------------------------------------- *)
+            (* Synchronize current data in Retain_KeepPunchList         *)
+            (* -------------------------------------------------------- *)
+            FOR m := 1 TO 15 DO
+
+              IF Retain_KeepPunchList[m,12] =
+                 PlanDirectData[Current_PunchIndex,12] THEN
+
+                Retain_KeepPunchList[m,5] :=
+                  PlanDirectData[Current_PunchIndex,5];
+
+                Retain_KeepPunchList[m,6] :=
+                  LREAL_TO_STRING(
+                    RelocateTargetZ[Current_PunchIndex] - ZOffset
+                  );
+
+                Retain_KeepPunchList[m,10] :=
+                  PlanDirectData[Current_PunchIndex,10];
+
+                Retain_KeepPunchList[m,11] :=
+                  PlanDirectData[Current_PunchIndex,11];
+
+                Retain_KeepPunchList[m,12] :=
+                  PlanDirectData[Current_PunchIndex,12];
+
+                EXIT;
+              END_IF;
+
+            END_FOR;
+
+            FOR m := 1 TO 15 DO
+              IF (Retain_RelocatePunchList[m,3] <> '') AND
+                 (Retain_RelocatePunchList[m,12] = INT_TO_STRING(CommitOldIndex)) THEN
+                Retain_RelocatePunchList[m,6] := PFields_Old[CommitOldIndex,6];
+              END_IF;
+            END_FOR;
+
+            PRelocate_SH_SubStates :=
+              PunchRelocate_SH_SubState.PRSH_COMMIT_UPDATE_RETAIN;
+
+          ELSE
+            (* Geçersiz orijinal index -> hata state'ine geç *)
+            RelocateError := TRUE;
+            PRelocate_SH_SubStates :=
+              PunchRelocate_SH_SubState.PRSH_ERROR;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_COMMIT_UPDATE_RETAIN:
+          IF (Current_PunchIndex >= 1) AND (Current_PunchIndex <= 15) THEN
+            RelocateDoneArr[Current_PunchIndex] := TRUE;
+            RelocateActive[Current_PunchIndex] := FALSE;
+          END_IF;
+
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_COMMIT_NEXT_INDEX;
+
+        PunchRelocate_SH_SubState.PRSH_COMMIT_NEXT_INDEX:
+          Current_PunchIndex := Current_PunchIndex + 1;
+          IF Current_PunchIndex > RelocateCount THEN
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_FINISHED;
+          ELSE
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_INIT_START;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_FINISHED:
+          Local_Shuttle_State := Shuttle_States.SH_IDLE;
+          IF ABS(STRING_TO_LREAL(PFields_Old[VWorkingRow,6]) + ZOffset +
+                 VHoleOffset[VWorkingTool] - VOpZ[PlanOperationIndex]) > VEps THEN
+            RelocateError := TRUE;
+            RelocateErrorText := 'INVALID: V18 direct commit target';
+          ELSE
+            FOR j := 1 TO 12 DO
+              VSnapshot[VWorkingTool,j] := PFields_Old[VWorkingRow,j];
+            END_FOR;
+            PlanOperationIndex := PlanOperationIndex + 1;
+            PlanStage := 10;
+          END_IF;
+
+        PunchRelocate_SH_SubState.PRSH_ERROR:
+          RelocateError := TRUE;
+          RelocateErrorText := 'ENGINE: direct relocate';
+
+        PunchRelocate_SH_SubState.PRSH_ABORT:
+          RelocateError := TRUE;
+          RelocateErrorText := 'ENGINE: direct abort';
+
+        ELSE
+          PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_ERROR;
+      END_CASE;
+
+    ELSE
+      ;
+  END_CASE;
+END_IF;
+
+IF RelocateError AND PlanCycleActive THEN
+  DragUnloadRequest := FALSE;
+  DragLoadRequest := FALSE;
+  RelocateBusy := FALSE;
+  RelocateDone := FALSE;
+  RelocateStartAck := FALSE;
+  PlanCycleActive := FALSE;
+  PlanRuntimeActive := FALSE;
+  PlanStage := 0;
+  initiated := FALSE;
+  General_Stop := TRUE;
+END_IF;
+
+
+(* ------------------------------------------------------------ *)
+(* Edge memory update *)
+(* ------------------------------------------------------------ *)
+lastStartCmd := RelocateStartCmd;

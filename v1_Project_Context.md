@@ -2,9 +2,9 @@
 
 ## Genel işlem sırası
 
-> Aşağıdaki sıra eski mimariyi anlatır. `v3_State_Machine.txt`, henüz
-> geliştirilmemiş Relocate V18 sözleşmesi için ayrı bir geliştirme sürümüdür;
-> V17 ile birlikte kullanılmamalıdır.
+> Aşağıdaki sıra eski mimariyi anlatır. `v3_State_Machine.txt`, Relocate V18
+> sözleşmesi için bir geliştirme sürümüdür; V17 ile birlikte kullanılmamalıdır.
+> V18 de doğrulanmamış bir geliştirme sürümüdür ve makinede kullanılmamalıdır.
 
 1. PunchChanger
 2. Punch_Unloading
@@ -14,7 +14,12 @@
 6. Punch_Keeping
 7. Punch_Loading
 
-## State_Machine V3 ve planlanan Relocate V18
+## State_Machine V3 ve Relocate V18
+
+- `v18_Punch_Relocate.txt`, mevcut planlayıcı ve yürütücüyü içeren geliştirme
+  sürümüdür. PLC entegrasyonu, CODESYS derlemesi, task çevrim süresi ve makine
+  güvenliği doğrulanmamıştır. Rotasyonlu drag işlemleri hata ile reddedilir;
+  bu sınırlamalar ve iyileştirmeler sonraki sürümlere bırakılmıştır.
 
 - Ortak punch ve drag load/unload varsa veya ortak drag punch'ın hedef Z'si
   değişiyorsa, direct unload sonrası Relocate çalışır. `Retain_RelocatePunchList`
@@ -32,8 +37,8 @@
   sayının farklı yazımları gereksiz Relocate tetikleyebilir; boş değer de
   V18 doğrulamasına yönlendirilir. Çekmece metni `4`, `8`, `12`, `16`
   dışında ise ihtiyatlı olarak drag kabul edilir.
-- V18, Sub FB genişletmeleri, Done pulse/pause uyumu, PLC bağlantısı,
-  CODESYS derlemesi ve bütünleşik doğrulama henüz yapılmamıştır.
+- V18'de Done pulse/pause ve Sub FB protokolü için taslak kod vardır; gerçek
+  PLC bağlantısı, çağrı sırası ve bütünleşik davranış doğrulanmamıştır.
 - V18 kayıt tasarımı: Her tamamlanan fiziksel harekette `PFields_Old`,
   `PunchUsed`, `OldAssignedDrawer/Slot` ve sayaç gerçek durumu yansıtır.
   Yeni program indeksi doluysa uygun boş satır geçici kullanılır; son
