@@ -61,6 +61,9 @@
   düşük slotlar önce dolar. Örneğin slot 3 abkanttayken mevcut slot 4 de
   abkantta olmalıdır. Bu başlangıç envanter kuralı V18'de doğrulanmalı;
   geçerli hareket sırası bulunmazsa hiçbir hareket başlamadan hata verilmelidir.
+- Kullanıcı, tüm drag çekmecelerinde `PunchPosition[drawer,slot]` değerinin
+  kanalın düşük Z sınırı `Retain_ZParameters[9]` değerinden küçük veya eşit
+  olduğunu doğruladı. V18 bu varsayımı hareketten önce kontrol etmelidir.
 - `v15_PunchChanger.txt` geliştirme sürümünde aynı drag çekmecesinin keep
   ve yeni load hedefleri birlikte sıralanır; eşdeğer fiziksel kaynakların
   program hedefleri değişebilir, fakat çekmece/slot adresleri değiştirilmez.
