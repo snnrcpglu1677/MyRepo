@@ -2,9 +2,9 @@
 
 ## Genel işlem sırası
 
-> Aşağıdaki sıra eski mimariyi anlatır. `v3_State_Machine.txt`, Relocate V18
+> Aşağıdaki sıra eski mimariyi anlatır. `v3_State_Machine.txt`, Relocate V19
 > sözleşmesi için bir geliştirme sürümüdür; V17 ile birlikte kullanılmamalıdır.
-> V18 de doğrulanmamış bir geliştirme sürümüdür ve makinede kullanılmamalıdır.
+> V19 de doğrulanmamış bir geliştirme sürümüdür ve makinede kullanılmamalıdır.
 
 1. PunchChanger
 2. Punch_Unloading
@@ -14,39 +14,42 @@
 6. Punch_Keeping
 7. Punch_Loading
 
-## State_Machine V3 ve Relocate V18
+## State_Machine V3 ve Relocate V19
 
-- `v18_Punch_Relocate.txt`, mevcut planlayıcı ve yürütücüyü içeren geliştirme
+- `v19_Punch_Relocate.txt`, mevcut planlayıcı ve yürütücüyü içeren geliştirme
   sürümüdür. PLC entegrasyonu, CODESYS derlemesi, task çevrim süresi ve makine
-  güvenliği doğrulanmamıştır. Rotasyonlu drag işlemleri hata ile reddedilir;
-  bu sınırlamalar ve iyileştirmeler sonraki sürümlere bırakılmıştır.
+  güvenliği   doğrulanmamıştır. Rotasyonlu drag işlemleri hata ile reddedilir.
+  Engeli temiz olan drag keep punch'lar artık `Punch_SubDraggKeep` ile pres
+  üzerinde kaydırılır; güvenli süpürme yolu bulunmayanlar geçici unload/load
+  yolunda kalır.
 
 - Ortak punch ve drag load/unload varsa veya ortak drag punch'ın hedef Z'si
   değişiyorsa, direct unload sonrası Relocate çalışır. `Retain_RelocatePunchList`
   dolu olması artık tetikleme koşulu değildir.
-- V18, `Done` vermeden önce bütün drag load/unload işlemlerini ve ortak
+- V19, `Done` vermeden önce bütün drag load/unload ve güvenli drag keep
+  kaydırma işlemlerini ve ortak
   punch'ların final yerleşimlerini tamamlamalı, işlenen drag satırlarını ana
   load/unload ve ilgili ATC listelerinden silmelidir. V3, `Done` sonrası
   drag satırı kalırsa hata verip bekler; `Cycle_Force_Stop` hatayı temizler.
-  Final konum doğrulaması ve iki listenin eşleşmesi V18 sorumluluğundadır.
+  Final konum doğrulaması ve iki listenin eşleşmesi V19 sorumluluğundadır.
 - Başarılı Relocate sonrası `Punch_Keeping`, `Punch_DraggLoad` ve
   `Punch_DraggUnload` tekrar çalıştırılmaz; varsa direct load ve ardından
   bekleyen die işleri yürütülür. Ortak punch yoksa eski drag FB akışı;
   drag işi ve drag keep hareketi yoksa mevcut Keeping akışı korunur.
 - Drag keep hareketi için mevcut/hedef Z metinleri karşılaştırılır. Eşit
   sayının farklı yazımları gereksiz Relocate tetikleyebilir; boş değer de
-  V18 doğrulamasına yönlendirilir. Çekmece metni `4`, `8`, `12`, `16`
+  V19 doğrulamasına yönlendirilir. Çekmece metni `4`, `8`, `12`, `16`
   dışında ise ihtiyatlı olarak drag kabul edilir.
-- V18'de Done pulse/pause ve Sub FB protokolü için taslak kod vardır; gerçek
+- V19'da Done pulse/pause ve Sub FB protokolü için taslak kod vardır; gerçek
   PLC bağlantısı, çağrı sırası ve bütünleşik davranış doğrulanmamıştır.
-- V18 kayıt tasarımı: Her tamamlanan fiziksel harekette `PFields_Old`,
+- V19 kayıt tasarımı: Her tamamlanan fiziksel harekette `PFields_Old`,
   `PunchUsed`, `OldAssignedDrawer/Slot` ve sayaç gerçek durumu yansıtır.
   Yeni program indeksi doluysa uygun boş satır geçici kullanılır; son
   eşleştirme önce kaynakları ve hedefleri doğrulayıp snapshot alarak
   tüm fiziksel kayıtları yeni program indekslerine taşır. Stop veya restart
   sırasında tamamlanmamış fiziksel hareketler otomatik telafi edilmez.
 - PunchChanger'daki `OldAssignedDrawer/Slot` yerel dizileri, aynı adlı global
-  fiziksel durum dizilerinden ayrıdır. Kullanıcının kararına göre V18
+  fiziksel durum dizilerinden ayrıdır. Kullanıcının kararına göre V19
   başlangıcında `PFields_Old` ve `PunchUsed` envanteri doğrulandıktan sonra
   global atama dizileri `PFields_Old` kayıtlarından eşitlenecektir; kullanıcı
   stop/restart sonrası fiziksel durumun kontrolü sorumluluğunu korur.
@@ -59,21 +62,21 @@
 - Kullanıcının doğruladığı çekmece kuralı: Aynı drag çekmecesinde yüksek
   slotta fiziksel punch varsa düşük slot için hem alma hem bırakma yolu
   kapalıdır. `PunchLength > 0` ve `PunchUsed = FALSE`, o slotta fiziksel
-  punch bulunduğunu gösterir. V18, tüm plan boyunca anlık çekmece doluluğunu
+  punch bulunduğunu gösterir. V19, tüm plan boyunca anlık çekmece doluluğunu
   simüle etmelidir; yalnızca başlangıçtaki sıralamayı kontrol etmek yetmez.
 - Kullanıcıya göre bir drag çekmecesi bire bir aynı punch'lardan oluşan
   şarjör gibi çalışır: yükleme yüksek slotlardan başlar, geri bırakmada
   düşük slotlar önce dolar. Örneğin slot 3 abkanttayken mevcut slot 4 de
-  abkantta olmalıdır. Bu başlangıç envanter kuralı V18'de doğrulanmalı;
+  abkantta olmalıdır. Bu başlangıç envanter kuralı V19'da doğrulanmalı;
   geçerli hareket sırası bulunmazsa hiçbir hareket başlamadan hata verilmelidir.
 - Kullanıcı, tüm drag çekmecelerinde `PunchPosition[drawer,slot]` değerinin
   kanalın düşük Z sınırı `Retain_ZParameters[9]` değerinden küçük veya eşit
-  olduğunu doğruladı. V18 bu varsayımı hareketten önce kontrol etmelidir.
+  olduğunu doğruladı. V19 bu varsayımı hareketten önce kontrol etmelidir.
 - `v15_PunchChanger.txt` geliştirme sürümünde aynı drag çekmecesinin keep
   ve yeni load hedefleri birlikte sıralanır; eşdeğer fiziksel kaynakların
   program hedefleri değişebilir, fakat çekmece/slot adresleri değiştirilmez.
   İsim, uzunluk, horn ve rotasyon uyumsuzluğu veya hole offset sonrası ters
-  fiziksel sıra hata oluşturur. V18 birleşik sonucu tekrar doğrulamalıdır.
+  fiziksel sıra hata oluşturur. V19 birleşik sonucu tekrar doğrulamalıdır.
   V15 henüz CODESYS'te derlenmemiş ve makine üzerinde doğrulanmamıştır.
 
 ## FB görevleri
@@ -106,7 +109,10 @@ Relocate için kararlaştırılanlar:
 - Gerektiğinde kalıcı drag unload da Relocate aşamasında yapılır; tamamlanan
   işlem ana unload akışında tekrarlanmamalıdır.
 - Drag punch'lara Relocate'in direct pick-place hareketi uygulanmaz.
-- Ara parkta punch gövdeleri arasında en az 5 mm boşluk bırakılır.
+  Bunun istisnası, V19'un güvenli süpürme yolu bulduğu drag keep punch'ların
+  `Punch_SubDraggKeep` ile abkant üzerinde kaydırılmasıdır.
+- V19 ara parkında punch gövdeleri arasında en az 5 mm boşluk bırakılır;
+  V20'de kullanıcı isteğiyle bu sınır 0 mm'dir.
   Başlangıçta bitişik punch'ların birbirinden uzaklaşması mümkündür.
 - Abkant punch kanalının Z başlangıcı `Retain_ZParameters[9]`, bitişi
   `Retain_ZParameters[18]` olarak alınır. Bunlar punch datası değil,
@@ -356,3 +362,36 @@ girişleri `KeepPunchMode` ve iki Sub FB'nin Done/Error sinyalleridir; yeni
   iken `PFields_Old` boş kalabilir; operatör fiziksel durumu ve kayıtları
   kontrol etmeden yeni çevrim başlatılmamalıdır.
 - CODESYS derlemesi, eksen/valf entegrasyonu ve gerçek makine testi yapılmadı.
+
+### SubDraggKeep V1
+
+- V19 planlayıcısı, tüm unload'lar sonrasında eski-hedef Z süpürmesini
+  mevcut punch'lara karşı simüle eder; `VGap` açıklığı korunursa işlem türü
+  6 ile pres üzerinde kaydırma planlar. Güvenli sıralama bulunmayan punch'lar
+  geçici unload/load akışında kalır.
+- Dispatcher `DragKeepRequest` seviyesini `TempDragKeepDone/Error` sonucuna
+  kadar tutar; PLC `Punch_SubDraggKeep.CMD` için yükselen kenar üretir.
+  Done olayı pause sırasında da saklanır.
+- Keep işlemi punch sayacını, `PunchUsed` ve atama kayıtlarını değiştirmez.
+  Sub FB `PFields_Old[OldIndex,6]` alanını günceller; Relocate doğrulayıp
+  `Retain_KeepPunchList` ve eşleşen `Retain_RelocatePunchList` Z alanlarını
+  senkronize eder.
+- Kullanılan hareket: pick Z = eski fiziksel konum, pick DR =
+  `pDrawerParam6`, sürükleme DR = `pDrawerParam3`, hedef Z =
+  program Z + ZOffset + hole offset; DX pick=`pDrawerParam7`, safe=
+  `Retain_DXParameters[4]`. Rotasyonlu punch reddedilir.
+- CODESYS derlemesi, enum adı/üyelik uyumu, PLC request/Done bağlantısı,
+  eksen/valf davranışı ve makine testi doğrulanmadı.
+
+### Punch_Relocate V20
+
+- Planlama başında `VGap := 0.0` yazılır; böylece retain edilmiş eski değer
+  kullanılmaz. Punch kenarları bitişebilir, üst üste binme yine reddedilir.
+  Bu değer direct punch ara parkı için de kullanılır.
+- Drag keep kaydırmasında hareket yönündeki ön kenarın süpürdüğü alan
+  denetlenir. Hareketle yer değiştirmeyen ve kalan unload/load yollarını
+  veya planlanan kaydırmaları engellemeyen keep punch yerinde bırakılır.
+  Load yolunu koruyan mevcut kontrol ve envanter kontrolleri devam eder.
+- Bu geliştirme taslağı CODESYS'te derlenmedi ve V20 makine testi yapılmadı.
+  Sıfır aralığın fiziksel toleranslar, ekipman ve güvenlik açısından uygunluğu
+  ayrıca doğrulanmalıdır; simülasyon makine güvenliği kanıtı değildir.

@@ -1,6 +1,6 @@
 FUNCTION_BLOCK State_Machine
-(* Development version: requires Relocate V18 to finish all drag and keep
-   work before Done. Do not use with V17. *)
+(* Development version: requires Relocate V19 to finish all drag, keep-slide,
+   and final placement work before Done. Do not use with V17 or V18. *)
 VAR_INPUT
   Trigger : BOOL;
 
@@ -1003,4 +1003,5 @@ END_IF;
 
 lastTrigger := Trigger;
 
-(* State_Machine.V3: requires Punch_Relocate V18 completion contract. *)
+(* State_Machine.V3: compatible with Punch_Relocate V19 completion contract;
+   drag-keep worker requests are wired to Relocate by the PLC program. *)
