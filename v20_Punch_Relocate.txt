@@ -1,9 +1,9 @@
-(* Punch_Relocate V18 GELISTIRME SURUMU: MAKINEDE KULLANMAYIN.
+(* Punch_Relocate V20 GELISTIRME SURUMU: MAKINEDE KULLANMAYIN.
    PLC entegrasyonu, CODESYS derlemesi, cevrim suresi ve makine guvenligi
    dogrulanmamistir. Rotasyonlu drag islemleri desteklenmez ve hata verir.
    Bu sinirlamalar ve gerekli iyilestirmeler sonraki surumlere birakilmistir. *)
 (* Islem protokolu:
-   - DragUnloadRequest / DragLoadRequest Done veya Error gelene kadar TRUE'dur.
+   - DragUnloadRequest / DragLoadRequest / DragKeepRequest Done veya Error gelene kadar TRUE'dur.
      PLC bu isteklerden CMD P-trigger uretir. Worker Done/Error yeni CMD veya
      Stop'a kadar tutar; Done Relocate'e P-trigger, Error seviye olarak baglanir.
    - RlcDrag_OldIndex, RlcDrag_Drawer, RlcDrag_Slot, RlcDrag_PunchSnapshot ve RlcDrag_OperationSeq
@@ -15,6 +15,9 @@
    - Load worker Done'dan once ayni fiziksel punch'i hedefe yukler,
      PFields_Old satirini snapshot ve yeni Z ile yazar, PunchUsed'i TRUE yapar,
      atamalari ve fiziksel sayaci gunceller. Keep listesini Relocate gunceller.
+   - Keep worker pres uzerinde kaydirma yapar; sayac, PunchUsed ve atamalar
+     degismez. Done oncesi PFields_Old[OldIndex,6] guncellenir; Relocate
+     commit'i dogrulayip Keep ve Relocate listelerinin Z alanlarini senkronize eder.
    - Stop veya abort plani iptal eder. Operator fiziki durumu ve kayitlari
      kontrol eder; tool programi yeniden yuklenir ve yeni cevrim baslatilir.
      Eksenlerin merkezi durdurulmasi ve Sub FB'lerin iptali PLC'ye aittir.
@@ -30,6 +33,8 @@ VAR_INPUT
   TempDragUnloadError: BOOL;
   TempDragLoadDone   : BOOL;
   TempDragLoadError  : BOOL;
+  TempDragKeepDone  : BOOL;
+  TempDragKeepError : BOOL;
 END_VAR
 
 VAR_IN_OUT
@@ -44,6 +49,7 @@ VAR_OUTPUT
   RelocateDone       : BOOL;   (* tüm relocate işlemleri bitti *)
   DragUnloadRequest  : BOOL;
   DragLoadRequest    : BOOL;
+  DragKeepRequest    : BOOL;
 END_VAR
 
 VAR RETAIN
@@ -199,6 +205,8 @@ VAR
   PlanRotationBlocked     : BOOL;
   PendingUnloadDone       : BOOL;
   PendingLoadDone         : BOOL;
+  PendingKeepDone         : BOOL;
+  KeepDoneArmed           : BOOL;
   PhysicalPunchCount      : INT;
   PlanExpectedPresent     : ARRAY[1..15] OF BOOL;
   PlanExpectedZText       : ARRAY[1..15] OF STRING(255);
@@ -215,6 +223,9 @@ VAR
   VFinalPresent           : ARRAY[1..30] OF BOOL;
   VDirect                 : ARRAY[1..30] OF BOOL;
   VSelected               : ARRAY[1..30] OF BOOL;
+  VSlide                  : ARRAY[1..30] OF BOOL;
+  VSlidePending           : ARRAY[1..30] OF BOOL;
+  VSlideSimPresent        : ARRAY[1..30] OF BOOL;
   VIncoming               : ARRAY[1..30] OF BOOL;
   VMovingDirect           : ARRAY[1..30] OF BOOL;
   VSimPresent             : ARRAY[1..30] OF BOOL;
@@ -230,17 +241,21 @@ VAR
   VFinalZ                 : ARRAY[1..30] OF LREAL;
   VSimLeft                : ARRAY[1..30] OF LREAL;
   VSimRight               : ARRAY[1..30] OF LREAL;
+  VSlideSimLeft           : ARRAY[1..30] OF LREAL;
+  VSlideSimRight          : ARRAY[1..30] OF LREAL;
   VFinalLeft              : ARRAY[1..30] OF LREAL;
   VFinalRight             : ARRAY[1..30] OF LREAL;
   VOpKind                 : ARRAY[1..45] OF INT;
   VOpTool                 : ARRAY[1..45] OF INT;
   VOpZ                    : ARRAY[1..45] OF LREAL;
+  VSlideOrder             : ARRAY[1..30] OF INT;
   VOpCount                : INT;
+  VSlideCount             : INT;
   VOldCount               : INT;
   VFinalCount             : INT;
   VLower                  : LREAL;
   VUpper                  : LREAL;
-  VGap                    : LREAL := 5.0;
+  VGap                    : LREAL := 0.0;
   VEps                    : LREAL := 0.01;
   VBarrier                : LREAL;
   VCursor                 : LREAL;
@@ -255,6 +270,9 @@ VAR
   VField                  : INT;
   VPass                   : INT;
   VPick                   : INT;
+  VSlidePick              : INT;
+  VSlideSweepLeft         : LREAL;
+  VSlideSweepRight        : LREAL;
   VProgramSnapshot        : ARRAY[1..15,1..12] OF STRING(255);
   VKeepNewSnapshot        : ARRAY[1..15,1..12] OF STRING(255);
   VLoadSnapshot           : ARRAY[1..15,1..12] OF STRING(255);
@@ -304,8 +322,11 @@ IF Abort_Cycle OR General_Stop OR
   PlanStage := 0;
   PendingUnloadDone := FALSE;
   PendingLoadDone := FALSE;
+  PendingKeepDone := FALSE;
+  KeepDoneArmed := FALSE;
   DragUnloadRequest := FALSE;
   DragLoadRequest := FALSE;
+  DragKeepRequest := FALSE;
   RelocateStartAck := FALSE;
   RelocateBusy := FALSE;
   RelocateDone := FALSE;
@@ -367,6 +388,8 @@ END_IF;
 IF risingStart AND (NOT initiated) THEN
   PendingUnloadDone := FALSE;
   PendingLoadDone := FALSE;
+  PendingKeepDone := FALSE;
+  KeepDoneArmed := FALSE;
   RelocateStartAck := TRUE;
   RelocateBusy := TRUE;
   RelocateDone := FALSE;
@@ -691,9 +714,9 @@ IF risingStart AND (NOT initiated) THEN
     RelocateErrorText := 'INVALID: physical inventory or drag order';
   END_IF;
 
-  (* V18 draft input mapping and physical plan. *)
+  (* V20 draft input mapping and physical plan. *)
   IF PlanValid THEN
-(* V18 input mapping: inventory and numeric text are validated above. *)
+(* V20 input mapping: inventory and numeric text are validated above. *)
 VMapValid := TRUE;
 FOR i := 1 TO 15 DO
   VTargetTaken[i] := FALSE;
@@ -871,11 +894,12 @@ END_FOR;
 
     IF NOT VMapValid THEN
       PlanValid := FALSE;
-      RelocateErrorText := 'INVALID: V18 program and inventory mapping';
+      RelocateErrorText := 'INVALID: V20 program and inventory mapping';
     ELSE
       VLower := PlanLowerLimit;
       VUpper := PlanUpperLimit;
-(* V18 physical operation planning. *)
+(* V20 physical operation planning. *)
+VGap := 0.0;
 VValid := TRUE;
 VOpCount := 0;
 VBarrier := VLower;
@@ -1045,12 +1069,124 @@ IF VValid THEN
   END_FOR;
 END_IF;
 
+(* Check the leading edge's swept area after planned unloads. Initial
+   bodies are already validated as non-overlapping. *)
+IF VValid THEN
+  VSlideCount := 0;
+  FOR i := 1 TO 30 DO
+    VSlide[i] := FALSE;
+    VSlidePending[i] := VSelected[i] AND VFinalPresent[i] AND
+      (NOT VDirect[i]) AND (ABS(VOldZ[i] - VFinalZ[i]) > VEps);
+    VSlideSimPresent[i] := VSimPresent[i];
+    VSlideSimLeft[i] := VSimLeft[i];
+    VSlideSimRight[i] := VSimRight[i];
+    IF VSelected[i] AND NOT VSlidePending[i] THEN
+      VSlideSimPresent[i] := FALSE;
+    END_IF;
+  END_FOR;
+  FOR VPass := 1 TO 30 DO
+    VChanged := FALSE;
+    VSlidePick := 0;
+    FOR i := 1 TO 30 DO
+      IF VSlidePending[i] THEN
+        IF VFinalZ[i] > VOldZ[i] THEN
+          VSlideSweepLeft := VOldZ[i] + VWidth[i] / 2.0;
+          VSlideSweepRight := VFinalZ[i] + VWidth[i] / 2.0;
+        ELSE
+          VSlideSweepLeft := VFinalZ[i] - VWidth[i] / 2.0;
+          VSlideSweepRight := VOldZ[i] - VWidth[i] / 2.0;
+        END_IF;
+        VBlocked := FALSE;
+        FOR j := 1 TO 30 DO
+          IF (j <> i) AND VSlideSimPresent[j] AND
+             (VSlideSweepLeft < VSlideSimRight[j] + VGap) AND
+             (VSlideSweepRight + VGap > VSlideSimLeft[j]) THEN
+            VBlocked := TRUE;
+          END_IF;
+          IF (j <> i) AND VFinalPresent[j] AND
+             (VSelected[j] OR VIncoming[j]) AND
+             (VFinalLeft[i] < VFinalRight[j]) AND
+             (VFinalRight[i] > VLower) THEN
+            VBlocked := TRUE;
+          END_IF;
+        END_FOR;
+        IF NOT VBlocked THEN
+          VSlide[i] := TRUE;
+          VSlidePending[i] := FALSE;
+          VSlideSimLeft[i] := VFinalLeft[i];
+          VSlideSimRight[i] := VFinalRight[i];
+          VSlideCount := VSlideCount + 1;
+          VSlideOrder[VSlideCount] := i;
+          VChanged := TRUE;
+        END_IF;
+      END_IF;
+    END_FOR;
+    IF NOT VChanged THEN
+      VSlidePick := 0;
+      FOR i := 1 TO 30 DO
+        IF VSlidePending[i] AND (VSlidePick = 0) THEN
+          VSlidePick := i;
+        END_IF;
+      END_FOR;
+      IF VSlidePick = 0 THEN
+        EXIT;
+      END_IF;
+      VSlidePending[VSlidePick] := FALSE;
+      VSlideSimPresent[VSlidePick] := FALSE;
+      VChanged := TRUE;
+    END_IF;
+  END_FOR;
+  FOR i := 1 TO 30 DO
+    IF VSlide[i] THEN
+      VSelected[i] := FALSE;
+    END_IF;
+  END_FOR;
+END_IF;
+
+(* Keep unchanged tools on the press if no remaining unload, load or
+   planned slide needs their space. Recheck as other tools are retained. *)
+IF VValid THEN
+  FOR VPass := 1 TO 30 DO
+    VChanged := FALSE;
+    FOR i := 1 TO 30 DO
+      IF VSelected[i] AND VFinalPresent[i] AND
+         (ABS(VOldZ[i] - VFinalZ[i]) <= VEps) THEN
+        VBlocked := FALSE;
+        FOR j := 1 TO 30 DO
+          IF j <> i THEN
+            IF VSelected[j] AND VOldPresent[j] AND
+               (VSimLeft[i] < VSimLeft[j]) AND (VSimRight[i] > VLower) THEN
+              VBlocked := TRUE;
+            END_IF;
+            IF (VSelected[j] OR VIncoming[j]) AND VFinalPresent[j] AND
+               (VSimLeft[i] < VFinalRight[j]) AND (VSimRight[i] > VLower) THEN
+              VBlocked := TRUE;
+            END_IF;
+            IF VSlide[j] AND
+               (MIN(VOldZ[j], VFinalZ[j]) - VWidth[j] / 2.0 < VSimRight[i]) AND
+               (MAX(VOldZ[j], VFinalZ[j]) + VWidth[j] / 2.0 > VSimLeft[i]) THEN
+              VBlocked := TRUE;
+            END_IF;
+          END_IF;
+        END_FOR;
+        IF NOT VBlocked THEN
+          VSelected[i] := FALSE;
+          VChanged := TRUE;
+        END_IF;
+      END_IF;
+    END_FOR;
+    IF NOT VChanged THEN
+      EXIT;
+    END_IF;
+  END_FOR;
+END_IF;
+
 (* Unload from the low-Z side; higher stored slots block access. *)
 IF VValid THEN
   FOR VPass := 1 TO 30 DO
     VPick := 0;
     FOR i := 1 TO 30 DO
-      IF VSelected[i] AND NOT VProcessed[i] THEN
+      IF VSelected[i] AND NOT VSlide[i] AND NOT VProcessed[i] THEN
         IF VPick = 0 THEN
           VPick := i;
         ELSIF VOldZ[i] < VOldZ[VPick] THEN
@@ -1090,6 +1226,24 @@ IF VValid THEN
     END_IF;
     VOpTool[VOpCount] := i;
     VOpZ[VOpCount] := 0.0;
+  END_FOR;
+END_IF;
+
+(* Slide operations follow all planned unloads and precede every load. *)
+IF VValid THEN
+  FOR VPass := 1 TO VSlideCount DO
+    i := VSlideOrder[VPass];
+    IF VOpCount >= 45 THEN
+      VValid := FALSE;
+    ELSE
+      VSimPresent[i] := TRUE;
+      VSimLeft[i] := VFinalLeft[i];
+      VSimRight[i] := VFinalRight[i];
+      VOpCount := VOpCount + 1;
+      VOpKind[VOpCount] := 6;
+      VOpTool[VOpCount] := i;
+      VOpZ[VOpCount] := VFinalZ[i];
+    END_IF;
   END_FOR;
 END_IF;
 
@@ -1191,7 +1345,8 @@ END_IF;
 
       IF VValid THEN
         FOR i := 1 TO VOpCount DO
-          IF (VOpKind[i] = 2) OR (VOpKind[i] = 3) OR (VOpKind[i] = 4) THEN
+          IF (VOpKind[i] = 2) OR (VOpKind[i] = 3) OR
+             (VOpKind[i] = 4) OR (VOpKind[i] = 6) THEN
             IF VSnapshot[VOpTool[i],8] <> '0' THEN
               VValid := FALSE;
               RelocateErrorText := 'UNSUPPORTED: drag rotation not verified';
@@ -1202,7 +1357,7 @@ END_IF;
       IF NOT VValid THEN
         PlanValid := FALSE;
         IF RelocateErrorText = '' THEN
-          RelocateErrorText := 'INVALID: V18 physical plan';
+          RelocateErrorText := 'INVALID: V20 physical plan';
         END_IF;
       END_IF;
     END_IF;
@@ -1321,6 +1476,7 @@ END_IF;
   RlcDrag_OperationSeq := 0;
   DragUnloadRequest := FALSE;
   DragLoadRequest := FALSE;
+  DragKeepRequest := FALSE;
   PlanStage := 10;
 
   IF (NOT PlanValid) OR RelocateError THEN
@@ -1426,11 +1582,12 @@ IF PlanCycleActive THEN
   IF NOT VRuntimeValid THEN
     DragUnloadRequest := FALSE;
     DragLoadRequest := FALSE;
+    DragKeepRequest := FALSE;
     RelocateBusy := FALSE;
     RelocateDone := FALSE;
     RelocateStartAck := FALSE;
     RelocateError := TRUE;
-    RelocateErrorText := 'INVALID: V18 program or configuration changed';
+    RelocateErrorText := 'INVALID: V20 program or configuration changed';
     PlanCycleActive := FALSE;
     PlanRuntimeActive := FALSE;
     PlanStage := 0;
@@ -1447,10 +1604,17 @@ IF PlanCycleActive THEN
   IF (PlanStage = 40) AND TempDragLoadDone THEN
     PendingLoadDone := TRUE;
   END_IF;
+  IF (PlanStage = 25) AND NOT TempDragKeepDone THEN
+    KeepDoneArmed := TRUE;
+  END_IF;
+  IF (PlanStage = 25) AND KeepDoneArmed AND TempDragKeepDone THEN
+    PendingKeepDone := TRUE;
+  END_IF;
 END_IF;
-IF PlanCycleActive AND (TempDragUnloadError OR TempDragLoadError) THEN
+IF PlanCycleActive AND (TempDragUnloadError OR TempDragLoadError OR TempDragKeepError) THEN
   DragUnloadRequest := FALSE;
   DragLoadRequest := FALSE;
+  DragKeepRequest := FALSE;
   RelocateBusy := FALSE;
   RelocateDone := FALSE;
   RelocateStartAck := FALSE;
@@ -1473,12 +1637,13 @@ END_IF;
 (* ------------------------------------------------------------ *)
 (* MAIN STATE MACHINE *)
 (* ------------------------------------------------------------ *)
-(* V18 operation dispatch. *)
+(* V20 operation dispatch. *)
 IF initiated THEN
   CASE PlanStage OF
     10:
       DragUnloadRequest := FALSE;
       DragLoadRequest := FALSE;
+      DragKeepRequest := FALSE;
       VRuntimeValid := (ZOffset = PlanStartZOffset) AND
         (REAL_TO_LREAL(Retain_ZParameters[9]) = VLower) AND
         (REAL_TO_LREAL(Retain_ZParameters[18]) = VUpper);
@@ -1571,14 +1736,14 @@ IF initiated THEN
       END_IF;
       IF NOT VRuntimeValid THEN
         RelocateError := TRUE;
-        RelocateErrorText := 'INVALID: V18 physical inventory changed';
+        RelocateErrorText := 'INVALID: V20 physical inventory changed';
       ELSIF PlanOperationIndex > VOpCount THEN
         PlanStage := 60;
       ELSE
         VWorkingTool := VOpTool[PlanOperationIndex];
         IF (VWorkingTool < 1) OR (VWorkingTool > 30) THEN
           RelocateError := TRUE;
-          RelocateErrorText := 'INVALID: V18 operation tool';
+          RelocateErrorText := 'INVALID: V20 operation tool';
         ELSE
           d := VDrawer[VWorkingTool];
           p := VSlot[VWorkingTool];
@@ -1588,7 +1753,7 @@ IF initiated THEN
               IF (NOT VDirect[VWorkingTool]) OR (VWorkingRow < 1) OR
                  (VWorkingRow > 15) OR (VKeepRow[VWorkingTool] < 1) THEN
                 RelocateError := TRUE;
-                RelocateErrorText := 'INVALID: V18 direct operation';
+                RelocateErrorText := 'INVALID: V20 direct operation';
               ELSE
                 FOR j := 1 TO 12 DO
                   PlanDirectData[1,j] := PFields_Old[VWorkingRow,j];
@@ -1606,7 +1771,7 @@ IF initiated THEN
             2, 3:
               IF VDirect[VWorkingTool] OR (VWorkingRow < 1) OR (VWorkingRow > 15) THEN
                 RelocateError := TRUE;
-                RelocateErrorText := 'INVALID: V18 unload operation';
+                RelocateErrorText := 'INVALID: V20 unload operation';
               ELSE
                 FOR k := p + 1 TO 15 DO
                   IF (PunchLength[d,k] > 0.0) AND (NOT PunchUsed[d,k]) THEN
@@ -1635,7 +1800,7 @@ IF initiated THEN
             4:
               IF VDirect[VWorkingTool] OR (VWorkingRow <> 0) OR PunchUsed[d,p] THEN
                 RelocateError := TRUE;
-                RelocateErrorText := 'INVALID: V18 load operation';
+                RelocateErrorText := 'INVALID: V20 load operation';
               ELSE
                 FOR k := p + 1 TO 15 DO
                   IF (PunchLength[d,k] > 0.0) AND (NOT PunchUsed[d,k]) THEN
@@ -1668,9 +1833,30 @@ IF initiated THEN
                   PlanStage := 40;
                 END_IF;
               END_IF;
+            6:
+              IF VDirect[VWorkingTool] OR (VWorkingRow < 1) OR
+                 (VWorkingRow > 15) OR (VKeepRow[VWorkingTool] < 1) OR
+                 (NOT PunchUsed[d,p]) THEN
+                RelocateError := TRUE;
+                RelocateErrorText := 'INVALID: V20 drag keep operation';
+              ELSE
+                RlcDrag_OldIndex := VWorkingRow;
+                RlcDrag_Drawer := d;
+                RlcDrag_Slot := p;
+                RlcDrag_OperationSeq := PlanOperationIndex;
+                RlcDrag_TargetProgramZ := VOpZ[PlanOperationIndex] -
+                  ZOffset - VHoleOffset[VWorkingTool];
+                FOR j := 1 TO 12 DO
+                  RlcDrag_PunchSnapshot[j] := PFields_Old[VWorkingRow,j];
+                END_FOR;
+                RlcDrag_PunchSnapshot[12] := INT_TO_STRING(VWorkingRow);
+                KeepDoneArmed := FALSE;
+                DragKeepRequest := TRUE;
+                PlanStage := 25;
+              END_IF;
             ELSE
               RelocateError := TRUE;
-              RelocateErrorText := 'INVALID: V18 operation kind';
+              RelocateErrorText := 'INVALID: V20 operation kind';
           END_CASE;
         END_IF;
       END_IF;
@@ -1695,7 +1881,7 @@ IF initiated THEN
           RelocateError := TRUE;
         END_IF;
         IF RelocateError THEN
-          RelocateErrorText := 'INVALID: V18 unload commit';
+          RelocateErrorText := 'INVALID: V20 unload commit';
         ELSIF RlcDrag_UnloadPermanent THEN
           l := RlcDrag_UnloadListRow;
           IF (l < 1) OR (l > 15) THEN
@@ -1720,7 +1906,7 @@ IF initiated THEN
             END_IF;
           END_IF;
           IF RelocateError THEN
-            RelocateErrorText := 'INVALID: V18 unload list mapping';
+            RelocateErrorText := 'INVALID: V20 unload list mapping';
           END_IF;
         END_IF;
         IF NOT RelocateError THEN
@@ -1753,7 +1939,7 @@ IF initiated THEN
           RelocateError := TRUE;
         END_IF;
         IF RelocateError THEN
-          RelocateErrorText := 'INVALID: V18 load commit';
+          RelocateErrorText := 'INVALID: V20 load commit';
         ELSIF VLoadRow[VWorkingTool] > 0 THEN
           l := VLoadRow[VWorkingTool];
           IF (l > 15) OR (VFinalRow[VWorkingTool] < 1) OR (VFinalRow[VWorkingTool] > 15) THEN
@@ -1778,7 +1964,7 @@ IF initiated THEN
             END_IF;
           END_IF;
           IF RelocateError THEN
-            RelocateErrorText := 'INVALID: V18 load list mapping';
+            RelocateErrorText := 'INVALID: V20 load list mapping';
           END_IF;
         END_IF;
         IF NOT RelocateError THEN
@@ -1799,9 +1985,54 @@ IF initiated THEN
         END_IF;
       END_IF;
 
+    25:
+      IF TempDragKeepError THEN
+        RelocateError := TRUE;
+        RelocateErrorText := 'WORKER: drag keep';
+      ELSIF PendingKeepDone THEN
+        PendingKeepDone := FALSE;
+        KeepDoneArmed := FALSE;
+        DragKeepRequest := FALSE;
+        d := VDrawer[VWorkingTool];
+        p := VSlot[VWorkingTool];
+        IF (PFields_Old[VWorkingRow,3] <> VSnapshot[VWorkingTool,3]) OR
+           (PFields_Old[VWorkingRow,7] <> VSnapshot[VWorkingTool,7]) OR
+           (PFields_Old[VWorkingRow,8] <> VSnapshot[VWorkingTool,8]) OR
+           (PFields_Old[VWorkingRow,9] <> VSnapshot[VWorkingTool,9]) OR
+           (PFields_Old[VWorkingRow,10] <> INT_TO_STRING(d)) OR
+           (PFields_Old[VWorkingRow,11] <> INT_TO_STRING(p)) OR
+           (NOT PunchUsed[d,p]) OR
+           (OldAssignedDrawer[VWorkingRow] <> d) OR (OldAssignedSlot[VWorkingRow] <> p) OR
+           (Current_Punch_Count <> VObservedCount) THEN
+          RelocateError := TRUE;
+        ELSIF (PFields_Old[VWorkingRow,6] = '') OR
+          (ABS(STRING_TO_LREAL(PFields_Old[VWorkingRow,6]) - RlcDrag_TargetProgramZ) > VEps) THEN
+          RelocateError := TRUE;
+        END_IF;
+        IF RelocateError THEN
+          RelocateErrorText := 'INVALID: V20 keep commit';
+        ELSE
+          VCurrentRow[VWorkingTool] := VWorkingRow;
+          FOR j := 1 TO 12 DO
+            VSnapshot[VWorkingTool,j] := PFields_Old[VWorkingRow,j];
+          END_FOR;
+          IF VKeepRow[VWorkingTool] > 0 THEN
+            Retain_KeepPunchList[VKeepRow[VWorkingTool],6] := PFields_Old[VWorkingRow,6];
+            FOR l := 1 TO 15 DO
+              IF VRelocateMap[l] = VWorkingTool THEN
+                Retain_RelocatePunchList[l,6] := PFields_Old[VWorkingRow,6];
+              END_IF;
+            END_FOR;
+          END_IF;
+          PlanOperationIndex := PlanOperationIndex + 1;
+          PlanStage := 50;
+        END_IF;
+      END_IF;
+
     50:
       DragUnloadRequest := FALSE;
       DragLoadRequest := FALSE;
+      DragKeepRequest := FALSE;
       PlanStage := 10;
 
   END_CASE;
@@ -1863,7 +2094,7 @@ IF initiated THEN
       END_FOR;
       IF NOT VRuntimeValid THEN
         RelocateError := TRUE;
-        RelocateErrorText := 'INVALID: V18 final inventory mapping';
+        RelocateErrorText := 'INVALID: V20 final inventory mapping';
       ELSE
         FOR i := 1 TO 15 DO
           FOR j := 1 TO 12 DO
@@ -2357,7 +2588,7 @@ IF initiated AND (PlanStage = 20) THEN
           IF ABS(STRING_TO_LREAL(PFields_Old[VWorkingRow,6]) + ZOffset +
                  VHoleOffset[VWorkingTool] - VOpZ[PlanOperationIndex]) > VEps THEN
             RelocateError := TRUE;
-            RelocateErrorText := 'INVALID: V18 direct commit target';
+            RelocateErrorText := 'INVALID: V20 direct commit target';
           ELSE
             FOR j := 1 TO 12 DO
               VSnapshot[VWorkingTool,j] := PFields_Old[VWorkingRow,j];
@@ -2386,6 +2617,7 @@ END_IF;
 IF RelocateError AND PlanCycleActive THEN
   DragUnloadRequest := FALSE;
   DragLoadRequest := FALSE;
+  DragKeepRequest := FALSE;
   RelocateBusy := FALSE;
   RelocateDone := FALSE;
   RelocateStartAck := FALSE;
