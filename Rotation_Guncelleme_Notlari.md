@@ -1,7 +1,7 @@
 # Rotation Güncelleme Notları (toplu güncelleme bekliyor)
 
-Durum: PunchChanger V16 ve State Machine V4 kullanıcının CODESYS projesine
-aktarıldı; Relocate
+Durum: PunchChanger V16, State Machine V4, Punch_Unloading V6 ve
+Punch_DraggUnload V7 kullanıcının CODESYS projesine aktarıldı; Relocate
 V21 ve hareket FB'lerinin rotation entegrasyonu henüz yapılmadı. Taslakları
 mevcut FB'lerle makinede kullanmayın.
 
@@ -27,6 +27,44 @@ mevcut FB'lerle makinede kullanmayın.
   kalmışsa hata kilitlenir ve sonraki iş başlatılmaz. V21, fiziksel işlemleri
   doğrulayıp keep listesini güncelledikten sonra Done vermelidir. Bu kontrol
   tek başına fiziksel doğrulama değildir.
+
+## Punch_Unloading V6 (CODESYS'e aktarıldı, makine doğrulaması bekliyor)
+- Güncel kullanıcı kodu temel alındı. U27 sonrası DR çıkarılmış konumda kalır;
+  U28'de Z orta konuma gider, ilave DR backoff yapılmadan DX hizalanır.
+  Rotation Arm'a DR yerleştirmesinde hız `[2]`, mesafe `[5]` kullanılır.
+- Punch serbest bırakılırken arm kılavuz kilidi korunur. Shuttle pickup sonrası
+  warehouse yönüne geçip Z `< Retain_ZParameters[8]` koşulunu sağladığında
+  arm kilidi açılır ve W 180° dönüşü başlar. Arm kilitlenmeden Done verilmez.
+- W 0° ve arm kilit sensörleri doğrulandığında, unload satırının fiziksel
+  kimliği doğrulanarak `PFields_Old[,8]` `'0'` yapılır. Hatalı kimlikte
+  rotation tamamlandı sinyali verilmez ve FB hata ile durur.
+- Kullanıcı isteğiyle `Punch_Lock_Sim` bypass'ı korunur; TRUE olduğunda punch
+  kilit sensörü gelmeden işlem ilerleyebilir. Gerçek makine kullanımında
+  simülasyon durumunun uygunluğu ayrıca doğrulanmalıdır.
+- Punch arm/Shuttle üzerindeyken eski satır konumu abkantı göstermeye devam
+  eder. Kullanıcı kararıyla mevcut Abort/yeniden başlatma davranışı korunur;
+  ek operatör onayı kilidi veya otomatik toparlanma uygulanmaz. Kesintiden
+  sonra fiziksel konum, yön ve kayıtlar yeniden başlatılmadan önce operatörce
+  doğrulanmalıdır. Diğer güvenlik kontrolleri de henüz tamamlanmadı. CODESYS
+  ve makine doğrulaması yapılmadı; makinede kullanmayın.
+
+## Punch_DraggUnload V7 (CODESYS'e aktarıldı, makine doğrulaması bekliyor)
+- Kullanıcının paylaştığı güncel V6 temel alındı. Rotation gereken punch,
+  U28'de Z ile `[11]` orta konumuna sürüklenir; sırasıyla pin2 içeri,
+  punch kilidi, pin1 içeri ve shuttle safety uygulanır. Geri alımda pin1
+  dışarı, punch kilidi açma, pin2 dışarı ve Z ile drawer'a drag sırası korunur.
+- İki yeni shuttle state'i: `PUNLDRG_U28_Z_TO_ROT_MIDDLE_REQ` ve
+  `PUNLDRG_U28_Z_TO_ROT_MIDDLE_WAIT`.
+- Unload ve ATC rotation değeri ile fiziksel kayıt başlangıçta doğrulanır.
+  W 0°, arm iki kilit sensörü ve punch kilidi doğrulandığında fiziksel yön
+  `PFields_Old[,8] := '0'` yapılır; kayıt uyuşmazlığı hatayla durdurur.
+- W dönüşü, punch drawer Z konumuna ulaştıktan sonra ve Z kesinlikle
+  `Retain_ZParameters[8]` altında olduğunda başlatılır. Drawer hedefi bu
+  koşulu sağlamazsa FB bekler; sınır makinede doğrulanmalıdır. Arm 180°'de
+  kilitlenmeden sonraki puncha veya Done'a geçilmez.
+- Abort/yeniden başlatma davranışı korunur; punch arm/Shuttle üzerindeyken
+  otomatik toparlanma yoktur. Tam PLC çevrimi ve makine güvenlik doğrulaması
+  yapılmadan makinede kullanılmamalıdır.
 
 ## Donanım kuralı
 - Punch'ın arm'a kilitlenmesi: `Rotation_Arm_Punch_Lock_Valve` / `Rotation_Arm_Punch_Unlock_Valve`, sensör `Punch_Locked_on_Rotation_Arm`.

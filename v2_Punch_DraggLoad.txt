@@ -1729,7 +1729,7 @@ IF LoadStartCmd THEN
         PDraggLoad_SH_SubState.PDLD_L16_PRESS_CLAMP_OFF_CMD:
           Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
           ClampOff_Timer.IN := TRUE;
-          IF ClampOff_Timer.Q THEN
+          IF ClampOff_Timer.Q AND NOT FMSC_PLC_IO.Press_Upper_ClampOn THEN
             ClampOff_Timer.IN := FALSE;
             PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L16_Z_DR_TO_PRESS_LOADPOS_REQ;
           END_IF;
@@ -1747,7 +1747,7 @@ IF LoadStartCmd THEN
 					STRING_TO_INT(Retain_DragLoadPunchList[Current_PunchIndex,10]),
 					STRING_TO_INT(Retain_DragLoadPunchList[Current_PunchIndex,11])
 				]);
-            arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam6[tmpInt]);
+            arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam4[tmpInt]);
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
             arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
 
@@ -1807,9 +1807,29 @@ IF LoadStartCmd THEN
           SH_DR_Done := FALSE;
           SH_DX_MoveRequested := FALSE;
           SH_DX_Done := FALSE;
+		  PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L17_DR_TO_DRAG_CLAMP_POS_CMD;
 
-		    PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L17_PIN2_INSIDE_CMD;
+        PDraggLoad_SH_SubState.PDLD_L17_DR_TO_DRAG_CLAMP_POS_CMD:
+		
+          arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam6[tmpInt]);
+          arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+          SH_DR_MoveRequested := TRUE;
+          SH_DR_Done := FALSE;
+          PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L17_DR_TO_DRAG_CLAMP_POS_WAIT;
 
+        PDraggLoad_SH_SubState.PDLD_L17_DR_TO_DRAG_CLAMP_POS_WAIT:
+          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
+            PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L17_DR_TO_DRAG_CLAMP_POS_CMD;
+          END_IF;		
+		  
+          IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+            SH_DR_MoveRequested := FALSE;
+            SH_DR_Done := TRUE;
+            PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L17_PIN2_INSIDE_CMD;
+          END_IF;
+		
         PDraggLoad_SH_SubState.PDLD_L17_PIN2_INSIDE_CMD:
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := TRUE;
@@ -1825,7 +1845,7 @@ IF LoadStartCmd THEN
           Fmsc_PLC_IO.Press_Upper_ClampOn := TRUE;
 		  Fmsc_PLC_IO.Press_Lower_ClampOn := TRUE;
           ClampOn_Timer.IN := TRUE;
-          IF ClampOn_Timer.Q THEN
+          IF ClampOn_Timer.Q AND FMSC_PLC_IO.Press_Upper_Clamp_Ok AND FMSC_PLC_IO.Press_Lower_Clamp_Ok THEN
             PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L17_WAIT_CLAMP_OK;
           END_IF;
 
@@ -1962,7 +1982,7 @@ IF LoadStartCmd THEN
           END_IF;
 
       ELSE
-        PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L17_INIT;
+        PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L17_INIT;	
       END_CASE;
 
   ELSE

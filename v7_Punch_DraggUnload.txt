@@ -1,4 +1,6 @@
 FUNCTION_BLOCK Punch_DraggUnload
+(* V7 development draft: rotation sequence and recovery are not validated.
+   Do not use on the machine. *)
 VAR_INPUT
   UnloadStartCmd      : BOOL;
   Reset               : BOOL;
@@ -81,6 +83,7 @@ VAR RETAIN
   RotArm_RotationDone   : BOOL := FALSE;
   RotArm_PunchReleased  : BOOL := FALSE;
   RotRequired           : BOOL := FALSE;
+  RotationRecordError   : BOOL := FALSE;
 END_VAR
 
 VAR
@@ -188,6 +191,7 @@ IF Abort_Cycle THEN
   RotArm_RotationDone := FALSE;
   RotArm_PunchReleased := FALSE;
   RotRequired := FALSE;
+  RotationRecordError := FALSE;
 
   ClampOff_Timer.IN := FALSE;
   ClampOn_Timer.IN := FALSE;
@@ -202,6 +206,17 @@ IF Abort_Cycle THEN
   arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity:=Retain_ZParameters[1];
 
+  RETURN;
+END_IF;
+
+IF RotationRecordError THEN
+  UnloadError := TRUE;
+  arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
   RETURN;
 END_IF;
 
@@ -345,16 +360,26 @@ IF risingStart THEN
            (tmpInt2 <> STRING_TO_INT(Retain_UnloadPunchList[i,11])) OR
            (tmpSrc <> STRING_TO_INT(Retain_ATCUnloadPunchList[i,12])) OR
            (Retain_UnloadPunchList[i,3] <> Retain_ATCUnloadPunchList[i,1]) OR
+           ((Retain_UnloadPunchList[i,8] <> '0') AND
+            (Retain_UnloadPunchList[i,8] <> '1')) OR
+           (Retain_UnloadPunchList[i,8] <> Retain_ATCUnloadPunchList[i,8]) OR
            (Retain_ATCUnloadPunchList[i,5] = '') OR
            (Retain_ATCUnloadPunchList[i,6] = '') THEN
           DragInputValid := FALSE;
         ELSE
-          DragDrawerNo[DragPunchCount] := tmpInt;
-          DragSlotNo[DragPunchCount] := tmpInt2;
-          DragOldIndex[DragPunchCount] := tmpSrc;
-          DragTargetZ[DragPunchCount] := STRING_TO_LREAL(DragText);
-          DragPhysicalZ[DragPunchCount] := DragTargetZ[DragPunchCount]
-            + REAL_TO_LREAL(PunchHoleOffset[tmpInt,tmpInt2]);
+          IF (Retain_UnloadPunchList[i,8] <> PFields_Old[tmpSrc,8]) OR
+             (Retain_UnloadPunchList[i,3] <> PFields_Old[tmpSrc,3]) OR
+             (Retain_UnloadPunchList[i,10] <> PFields_Old[tmpSrc,10]) OR
+             (Retain_UnloadPunchList[i,11] <> PFields_Old[tmpSrc,11]) THEN
+            DragInputValid := FALSE;
+          ELSE
+            DragDrawerNo[DragPunchCount] := tmpInt;
+            DragSlotNo[DragPunchCount] := tmpInt2;
+            DragOldIndex[DragPunchCount] := tmpSrc;
+            DragTargetZ[DragPunchCount] := STRING_TO_LREAL(DragText);
+            DragPhysicalZ[DragPunchCount] := DragTargetZ[DragPunchCount]
+              + REAL_TO_LREAL(PunchHoleOffset[tmpInt,tmpInt2]);
+          END_IF;
         END_IF;
       END_IF;
 
@@ -534,6 +559,10 @@ IF initiated AND DragPrepared THEN
             PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INIT_W_TO_90_WAIT;
 
           PDraggUnload_RotArm_SubState.ROT_INIT_W_TO_90_WAIT:
+            IF (NOT arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs) AND
+               (ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) > WH_Eps) THEN
+              arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := TRUE;
+            END_IF;
             IF ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) <= WH_Eps THEN
               arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
               RA_W_MoveRequested := FALSE;
@@ -566,6 +595,10 @@ IF initiated AND DragPrepared THEN
             PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INIT_W_TO_180_WAIT;
 
           PDraggUnload_RotArm_SubState.ROT_INIT_W_TO_180_WAIT:
+            IF (NOT arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs) AND
+               (ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) > WH_Eps) THEN
+              arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := TRUE;
+            END_IF;
             IF ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) <= WH_Eps THEN
               arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
               RA_W_MoveRequested := FALSE;
@@ -636,6 +669,10 @@ IF initiated AND DragPrepared THEN
             PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INT_W_TO_ROTATED_WAIT;
 
           PDraggUnload_RotArm_SubState.ROT_INT_W_TO_ROTATED_WAIT:
+            IF (NOT arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs) AND
+               (ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) > WH_Eps) THEN
+              arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := TRUE;
+            END_IF;
             IF ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) <= WH_Eps THEN
               arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
               RA_W_MoveRequested := FALSE;
@@ -649,7 +686,41 @@ IF initiated AND DragPrepared THEN
             PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INT_WAIT_ARM_LOCKED;
 
           PDraggUnload_RotArm_SubState.ROT_INT_WAIT_ARM_LOCKED:
-            IF Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 THEN
+            IF Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 AND
+               Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm AND
+               (ABS(arAxes[EN_Axes.ATC_W].ActualPos) <= WH_Eps) THEN
+              tmpInt2 := 0;
+              IF (Current_PunchIndex >= 1) AND (Current_PunchIndex <= DragPunchCount) THEN
+                IF Retain_DragPunchList[Current_PunchIndex,12] <> '' THEN
+                  tmpInt2 := STRING_TO_INT(Retain_DragPunchList[Current_PunchIndex,12]);
+                END_IF;
+              END_IF;
+              IF (tmpInt2 >= 1) AND (tmpInt2 <= 15) THEN
+                IF (STRING_TO_INT(Retain_ATCDragPunchList[Current_PunchIndex,12]) = tmpInt2) AND
+                   (Retain_DragPunchList[Current_PunchIndex,8] = '1') AND
+                   (Retain_ATCDragPunchList[Current_PunchIndex,8] = '1') AND
+                   (PFields_Old[tmpInt2,8] = '1') AND
+                   (PFields_Old[tmpInt2,3] = Retain_DragPunchList[Current_PunchIndex,3]) AND
+                   (PFields_Old[tmpInt2,10] = Retain_DragPunchList[Current_PunchIndex,10]) AND
+                   (PFields_Old[tmpInt2,11] = Retain_DragPunchList[Current_PunchIndex,11]) THEN
+                  PFields_Old[tmpInt2,8] := '0';
+                ELSE
+                  RotationRecordError := TRUE;
+                END_IF;
+              ELSE
+                RotationRecordError := TRUE;
+              END_IF;
+              IF RotationRecordError THEN
+                UnloadError := TRUE;
+                DragUnloadErrorText := 'ENGINE: RA rotation record mismatch';
+                arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
+                arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
+                arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+                arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+                arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+                arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
+                RETURN;
+              END_IF;
               RotArm_RotationDone := TRUE;
               PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INT_WAIT_SHUTTLE_PICKBACK;
             END_IF;
@@ -662,9 +733,11 @@ IF initiated AND DragPrepared THEN
             END_IF;
 
           PDraggUnload_RotArm_SubState.ROT_INT_RETURN_UNLOCK_CMD:
-            Fmsc_PLC_IO.Rotation_Arm_Unlocking_Valve := TRUE;
-            Fmsc_PLC_IO.Rotation_Arm_Locking_Valve := FALSE;
-            PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INT_RETURN_WAIT_UNLOCKED;
+            IF SH_ZAtWH AND (arAxes[EN_Axes.ATC_Z].ActualPos < TO_LREAL(Retain_ZParameters[8])) THEN
+              Fmsc_PLC_IO.Rotation_Arm_Unlocking_Valve := TRUE;
+              Fmsc_PLC_IO.Rotation_Arm_Locking_Valve := FALSE;
+              PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INT_RETURN_WAIT_UNLOCKED;
+            END_IF;
 
           PDraggUnload_RotArm_SubState.ROT_INT_RETURN_WAIT_UNLOCKED:
             IF Fmsc_PLC_IO.Rotation_Arm_Unlocked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Unlocked_CH3 THEN
@@ -672,8 +745,7 @@ IF initiated AND DragPrepared THEN
             END_IF;
 
           PDraggUnload_RotArm_SubState.ROT_INT_RETURN_W_TO_180_REQ:
-            (* Z WH pozisyonuna ulasti (WH pozisyonu safety kabul edildi) *)
-            IF SH_ZAtWH THEN
+            IF SH_ZAtWH AND (arAxes[EN_Axes.ATC_Z].ActualPos < TO_LREAL(Retain_ZParameters[8])) THEN
               arAxes[EN_Axes.ATC_W].TargetPos := 180.0;
               arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := TRUE;
               RA_W_MoveRequested := TRUE;
@@ -682,6 +754,10 @@ IF initiated AND DragPrepared THEN
             END_IF;
 
           PDraggUnload_RotArm_SubState.ROT_INT_RETURN_W_TO_180_WAIT:
+            IF (NOT arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs) AND
+               (ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) > WH_Eps) THEN
+              PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INT_RETURN_W_TO_180_REQ;
+            END_IF;
             IF ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) <= WH_Eps THEN
               arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
               RA_W_MoveRequested := FALSE;
@@ -695,7 +771,8 @@ IF initiated AND DragPrepared THEN
             PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INT_RETURN_WAIT_LOCKED;
 
           PDraggUnload_RotArm_SubState.ROT_INT_RETURN_WAIT_LOCKED:
-            IF Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 THEN
+            IF Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 AND
+               (ABS(arAxes[EN_Axes.ATC_W].ActualPos - 180.0) <= WH_Eps) THEN
               PDraggUnload_RotArm_SubStates := PDraggUnload_RotArm_SubState.ROT_INT_DONE;
             END_IF;
 
@@ -1178,6 +1255,10 @@ IF initiated AND DragPrepared THEN
           PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U26_DX_TO_SHUTTLE_INSIDE_WAIT;
 
         PDraggUnload_SH_SubState.PUNLDRG_U26_DX_TO_SHUTTLE_INSIDE_WAIT:
+          IF (NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+          END_IF;
           IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
             arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
             SH_DX_MoveRequested := FALSE;
@@ -1198,8 +1279,8 @@ IF initiated AND DragPrepared THEN
 						STRING_TO_INT(Retain_DragPunchList[Current_PunchIndex,10]),
 						STRING_TO_INT(Retain_DragPunchList[Current_PunchIndex,11])
 					]);
-              arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[tmpInt]);
-              arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam7[tmpInt]);
+              arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam6[tmpInt]);
+              arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam8[tmpInt]);
               arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
               arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
               arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
@@ -1214,6 +1295,18 @@ IF initiated AND DragPrepared THEN
           END_IF;
 
         PDraggUnload_SH_SubState.PUNLDRG_U26_Z_DR_DX_TO_PUNCH_PICKPOS_WAIT:
+          IF (NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+          END_IF;
+          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+          END_IF;
+          IF (NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+          END_IF;
           IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps THEN
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE; SH_Z_MoveRequested := FALSE; SH_Z_Done := TRUE;
           END_IF;
@@ -1235,47 +1328,65 @@ IF initiated AND DragPrepared THEN
         PDraggUnload_SH_SubState.PUNLDRG_U26_WAIT_PIN1_OUTSIDE:
           IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
             Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
-            PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U26_PIN2_OUTSIDE_CMD;
+            PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U26_PRESS_CLAMP_OFF_CMD;
+          END_IF;
+        PDraggUnload_SH_SubState.PUNLDRG_U26_PRESS_CLAMP_OFF_CMD:
+          Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
+          ClampOff_Timer.IN := TRUE;
+          IF ClampOff_Timer.Q AND NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok THEN
+            PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U26_PRESS_CLAMP_OFF_DONE;
           END_IF;
 
-        PDraggUnload_SH_SubState.PUNLDRG_U26_PIN2_OUTSIDE_CMD:
-          Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
-          Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := TRUE;
-          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U26_WAIT_PIN2_OUTSIDE;
-
-        PDraggUnload_SH_SubState.PUNLDRG_U26_WAIT_PIN2_OUTSIDE:
-          IF Fmsc_PLC_IO.Shuttle_Pin2_Outside THEN
-            Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
-            PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U26_DONE;
-          END_IF;
+        PDraggUnload_SH_SubState.PUNLDRG_U26_PRESS_CLAMP_OFF_DONE:
+          ClampOff_Timer.IN := FALSE;
+          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U26_DONE;
 
         PDraggUnload_SH_SubState.PUNLDRG_U26_DONE:
           PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U27_INIT;
 
-        (* ---------------- U27: sadece press clamp OFF ---------------- *)
+        (* ---------------- U27: pin2 ve drag pozisyonu ---------------- *)
         PDraggUnload_SH_SubState.PUNLDRG_U27_INIT:
           SH_DX_MoveRequested := FALSE; SH_DX_Done := FALSE;
           SH_DR_MoveRequested := FALSE; SH_DR_Done := FALSE;
           SH_Z_MoveRequested := FALSE;  SH_Z_Done := FALSE;
-          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U27_PRESS_CLAMP_OFF_CMD;
+          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U27_PIN2_OUTSIDE_CMD;
 
-        PDraggUnload_SH_SubState.PUNLDRG_U27_PRESS_CLAMP_OFF_CMD:
-          Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
-          ClampOff_Timer.IN := TRUE;
-          IF ClampOff_Timer.Q THEN
-            PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U27_PRESS_CLAMP_OFF_DONE;
+        PDraggUnload_SH_SubState.PUNLDRG_U27_PIN2_OUTSIDE_CMD:
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+          Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := TRUE;
+          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U27_WAIT_PIN2_OUTSIDE;
+
+        PDraggUnload_SH_SubState.PUNLDRG_U27_WAIT_PIN2_OUTSIDE:
+          IF Fmsc_PLC_IO.Shuttle_Pin2_Outside THEN
+            Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+            PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U27_DR_TO_PUNCH_DRAGPOS_REQ;
           END_IF;
+		  
+		  
+        PDraggUnload_SH_SubState.PUNLDRG_U27_DR_TO_PUNCH_DRAGPOS_REQ:
+          tmpInt := STRING_TO_INT(Retain_ATCDragPunchList[Current_PunchIndex,2]);
+          arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[tmpInt]);
+          arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+          SH_DR_MoveRequested := TRUE;
+          SH_DR_Done := FALSE;
+          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U27_DR_PUNCH_DRAGPOS_WAIT;
 
-        PDraggUnload_SH_SubState.PUNLDRG_U27_PRESS_CLAMP_OFF_DONE:
-          ClampOff_Timer.IN := FALSE;
-          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U27_DONE;
-
+        PDraggUnload_SH_SubState.PUNLDRG_U27_DR_PUNCH_DRAGPOS_WAIT:
+          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+          END_IF;
+          IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+            SH_DR_MoveRequested := FALSE;
+            SH_DR_Done := TRUE;
+            PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U27_DONE;
+          END_IF;
+		  
         PDraggUnload_SH_SubState.PUNLDRG_U27_DONE:
           (* Rotasyon tespiti burada *)
           RotRequired := FALSE;
-          IF Retain_ATCDragPunchList[Current_PunchIndex,8] <> '' THEN
-            RotRequired := (STRING_TO_INT(Retain_ATCDragPunchList[Current_PunchIndex,8]) = 1);
-          END_IF;
+          RotRequired := (Retain_ATCDragPunchList[Current_PunchIndex,8] = '1');
           SH_RotatedPunch := RotRequired;
           IF RotRequired THEN
             PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U28_INIT;
@@ -1289,7 +1400,27 @@ IF initiated AND DragPrepared THEN
           SH_DR_MoveRequested := FALSE; SH_DR_Done := FALSE;
           SH_DX_MoveRequested := FALSE; SH_DX_Done := FALSE;
           SH_AtSafe := FALSE;
-          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U28_PIN2_INSIDE_CMD;
+          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U28_Z_TO_ROT_MIDDLE_REQ;
+
+        PDraggUnload_SH_SubState.PUNLDRG_U28_Z_TO_ROT_MIDDLE_REQ:
+          arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := (Retain_ZParameters[1] * Retain_ZParameters[2]) / 100;
+          arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[11]);
+          arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+          SH_Z_MoveRequested := TRUE;
+          SH_Z_Done := FALSE;
+          PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U28_Z_TO_ROT_MIDDLE_WAIT;
+
+        PDraggUnload_SH_SubState.PUNLDRG_U28_Z_TO_ROT_MIDDLE_WAIT:
+          IF (NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+          END_IF;
+          IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+            SH_Z_MoveRequested := FALSE;
+            SH_Z_Done := TRUE;
+            PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U28_PIN2_INSIDE_CMD;
+          END_IF;
 
         PDraggUnload_SH_SubState.PUNLDRG_U28_PIN2_INSIDE_CMD:
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
@@ -1328,7 +1459,7 @@ IF initiated AND DragPrepared THEN
           Fmsc_PLC_IO.Press_Upper_ClampOn := TRUE;
 		  Fmsc_PLC_IO.Press_Lower_ClampOn := TRUE;
           ClampOn_Timer.IN := TRUE;
-          IF ClampOn_Timer.Q THEN
+          IF ClampOn_Timer.Q AND Fmsc_PLC_IO.Press_Upper_Clamp_Ok THEN
             PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U28_PRESS_CLAMP_ON_DONE;
           END_IF;
 
@@ -1349,6 +1480,18 @@ IF initiated AND DragPrepared THEN
           PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U28_DX_DR_Z_TO_ROT_SAFE_WAIT;
 
         PDraggUnload_SH_SubState.PUNLDRG_U28_DX_DR_Z_TO_ROT_SAFE_WAIT:
+          IF (NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+          END_IF;
+          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+          END_IF;
+          IF (NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+          END_IF;
           IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
             arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE; SH_DX_MoveRequested := FALSE; SH_DX_Done := TRUE;
           END_IF;
@@ -1396,7 +1539,7 @@ IF initiated AND DragPrepared THEN
 			arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity:=(Retain_ZParameters[1]*Retain_ZParameters[2])/100;
             arAxes[EN_Axes.ATC_Z].TargetPos  := TO_LREAL(Retain_ZParameters[11]);
             arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[tmpInt]);
-            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam7[tmpInt]);
+            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam9[tmpInt]);
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
             arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
             arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
@@ -1410,6 +1553,18 @@ IF initiated AND DragPrepared THEN
           END_IF;
 
         PDraggUnload_SH_SubState.PUNLDRG_U30_Z_DR_DX_TO_ROT_PICKUP_WAIT:
+          IF (NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+          END_IF;
+          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+          END_IF;
+          IF (NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+          END_IF;
           IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps THEN
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE; SH_Z_MoveRequested := FALSE; SH_Z_Done := TRUE;
           END_IF;
@@ -1479,6 +1634,10 @@ IF initiated AND DragPrepared THEN
           END_IF;
 
         PDraggUnload_SH_SubState.PUNLDRG_U31_Z_TO_WH_DRAGPOS_WAIT:
+          IF (NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) > WH_Eps) THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+          END_IF;
           IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps THEN
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
             SH_Z_MoveRequested := FALSE;
@@ -1549,7 +1708,7 @@ IF initiated AND DragPrepared THEN
           Fmsc_PLC_IO.Press_Upper_ClampOn := TRUE;
 		  Fmsc_PLC_IO.Press_Lower_ClampOn :=TRUE;
           ClampOn_Timer.IN := TRUE;
-          IF ClampOn_Timer.Q THEN
+          IF ClampOn_Timer.Q AND FMSC_PLC_IO.Press_Upper_Clamp_Ok AND FMSC_PLC_IO.Press_Lower_Clamp_Ok THEN
             PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U34_PRESS_CLAMP_ON_DONE;
           END_IF;
 
@@ -1558,6 +1717,7 @@ IF initiated AND DragPrepared THEN
           PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U34_NEXT_PUNCH_INIT;
 
         PDraggUnload_SH_SubState.PUNLDRG_U34_NEXT_PUNCH_INIT:
+          IF NOT SH_RotatedPunch OR RotArm_ReadyForUnload THEN
           tmpInt2 := 0;
           tmpInt := 0;
           tmpSrc := 0;
@@ -1660,6 +1820,7 @@ IF initiated AND DragPrepared THEN
             UnloadError := TRUE;
             DragUnloadErrorText := 'ENGINE: SH U34 next punch range';
           END_IF;
+          END_IF;
 
         PDraggUnload_SH_SubState.PUNLDRG_U34_DONE:
           PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U34_NEXT_PUNCH_INIT;
@@ -1674,6 +1835,7 @@ END_IF;
 
 lastStartCmd := UnloadStartCmd;
 
-(* Punch_DraggUnload V6: engine UnloadError points now write DragUnloadErrorText (ENGINE: ...); U31 waits for WH U17_DONE instead of erroring (error only if drag pos empty).
+(* Punch_DraggUnload V7: rotation sequence draft based on supplied V6.
+   V6: engine UnloadError points write DragUnloadErrorText (ENGINE: ...); U31 waits for WH U17_DONE.
    V5: sort paired lists by ascending program Z;
    reject conflicting physical Z, drawer slot order and invalid mapping. *)
