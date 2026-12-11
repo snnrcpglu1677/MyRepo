@@ -1,10 +1,16 @@
 # Punch ATC Project Context
 
+## Güncel rotation geliştirmesi
+
+`v16_PunchChanger.txt` ve `v4_State_Machine.txt` kullanıcının CODESYS
+projesine aktarılmış geliştirme sürümleridir. Rotation destekli Relocate V21
+ve ilgili hareket FB'leri henüz tamamlanmamıştır; bu dosyalar bütünleşik
+makine kullanımına hazır değildir. Ayrıntılar: `Rotation_Guncelleme_Notlari.md`.
+
 ## Genel işlem sırası
 
-> Aşağıdaki sıra eski mimariyi anlatır. `v3_State_Machine.txt`, Relocate V19
-> sözleşmesi için bir geliştirme sürümüdür; V17 ile birlikte kullanılmamalıdır.
-> V19 de doğrulanmamış bir geliştirme sürümüdür ve makinede kullanılmamalıdır.
+> Aşağıdaki sıra ve V3/V19 açıklamaları eski mimarinin tarihsel bağlamıdır;
+> güncel rotation geliştirmesinin işletme sözleşmesi değildir.
 
 1. PunchChanger
 2. Punch_Unloading
@@ -14,9 +20,9 @@
 6. Punch_Keeping
 7. Punch_Loading
 
-## State_Machine V3 ve Relocate V19
+## State_Machine V3 ve Relocate V19 (tarihsel)
 
-- `v19_Punch_Relocate.txt`, mevcut planlayıcı ve yürütücüyü içeren geliştirme
+- V19, planlayıcı ve yürütücüyü içeren tarihsel geliştirme
   sürümüdür. PLC entegrasyonu, CODESYS derlemesi, task çevrim süresi ve makine
   güvenliği   doğrulanmamıştır. Rotasyonlu drag işlemleri hata ile reddedilir.
   Engeli temiz olan drag keep punch'lar artık `Punch_SubDraggKeep` ile pres
@@ -72,12 +78,10 @@
 - Kullanıcı, tüm drag çekmecelerinde `PunchPosition[drawer,slot]` değerinin
   kanalın düşük Z sınırı `Retain_ZParameters[9]` değerinden küçük veya eşit
   olduğunu doğruladı. V19 bu varsayımı hareketten önce kontrol etmelidir.
-- `v15_PunchChanger.txt` geliştirme sürümünde aynı drag çekmecesinin keep
-  ve yeni load hedefleri birlikte sıralanır; eşdeğer fiziksel kaynakların
-  program hedefleri değişebilir, fakat çekmece/slot adresleri değiştirilmez.
-  İsim, uzunluk, horn ve rotasyon uyumsuzluğu veya hole offset sonrası ters
-  fiziksel sıra hata oluşturur. V19 birleşik sonucu tekrar doğrulamalıdır.
-  V15 henüz CODESYS'te derlenmemiş ve makine üzerinde doğrulanmamıştır.
+- V15 döneminde aynı drag çekmecesinin keep ve yeni load hedefleri birlikte
+  sıralanır, rotation farkı eşleşmeye engel sayılırdı. V16'da rotation farkı
+  eşleşmeye engel değildir; fiziksel ve hedef yön ayrı izlenerek Relocate'e
+  aktarılır. V21 bu birleşik sonucu ve fiziksel sıralamayı doğrulamalıdır.
 
 ## FB görevleri
 

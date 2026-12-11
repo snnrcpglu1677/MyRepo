@@ -1,6 +1,7 @@
 FUNCTION_BLOCK State_Machine
-(* Development version: requires Relocate V19 to finish all drag, keep-slide,
-   and final placement work before Done. Do not use with V17 or V18. *)
+(* V4 development only: rotation-different keep work requires PunchChanger V16
+   and rotation-capable Relocate V21 and workers. Do not use on the machine
+   until the complete integration, CODESYS and machine validation are finished. *)
 VAR_INPUT
   Trigger : BOOL;
 
@@ -52,6 +53,7 @@ VAR RETAIN
   hasDraggingLoad   : BOOL;
   hasKeep           : BOOL;
   hasDragKeepMove   : BOOL;
+  hasKeepRotation   : BOOL;
   hasLoadDirect     : BOOL;
 
   (* Die work presence *)
@@ -136,6 +138,7 @@ IF Cycle_Force_Stop THEN
   hasDraggingLoad := FALSE;
   hasKeep := FALSE;
   hasDragKeepMove := FALSE;
+  hasKeepRotation := FALSE;
   hasLoadDirect := FALSE;
 
   hasDUnload := FALSE;
@@ -154,7 +157,17 @@ ELSE
 
   (* Conservative text comparison routes uncertain drag keep positions to Relocate. *)
   hasDragKeepMove := FALSE;
+  hasKeepRotation := FALSE;
   FOR i := 1 TO 15 DO
+    IF Retain_KeepPunchList[i,3] <> '' THEN
+      IF ((Retain_KeepPunchList[i,8] <> '0') AND
+          (Retain_KeepPunchList[i,8] <> '1')) OR
+         ((Retain_KeepPunchListNew[i,8] <> '0') AND
+          (Retain_KeepPunchListNew[i,8] <> '1')) OR
+         (Retain_KeepPunchList[i,8] <> Retain_KeepPunchListNew[i,8]) THEN
+        hasKeepRotation := TRUE;
+      END_IF;
+    END_IF;
     IF (Retain_KeepPunchList[i,3] <> '') AND
        (Retain_KeepPunchList[i,10] <> '4') AND
        (Retain_KeepPunchList[i,10] <> '8') AND
@@ -242,7 +255,7 @@ ELSE
         END_IF;
       END_FOR;
 
-      hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove);
+      hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove OR hasKeepRotation);
       hasAnyPunchWork := hasUnloadDirect OR hasRelocate OR hasDragging OR hasDraggingLoad OR hasKeep OR hasLoadDirect;
       hasAnyDieWork := hasDUnload OR hasDKeep OR hasDLoad;
 
@@ -359,7 +372,7 @@ ELSE
         END_IF;
       END_FOR;
 
-      hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove);
+      hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove OR hasKeepRotation);
       IF hasRelocate THEN
         CurrentPhase := Machine_States.M_RUN_PRELOCATE;
       ELSIF hasDragging THEN
@@ -449,6 +462,11 @@ ELSE
         Done := FALSE;
         Error := TRUE;
         ErrorText := 'Relocate done with pending drag work';
+      ELSIF hasKeepRotation THEN
+        Busy := FALSE;
+        Done := FALSE;
+        Error := TRUE;
+        ErrorText := 'Relocate done with pending rotation';
       ELSIF hasLoadDirect THEN
         CurrentPhase := Machine_States.M_RUN_PLOAD;
       ELSE
@@ -816,7 +834,7 @@ ELSE
           END_IF;
         END_FOR;
 
-        hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove);
+        hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove OR hasKeepRotation);
         hasAnyPunchWork := hasUnloadDirect OR hasRelocate OR hasDragging OR hasDraggingLoad OR hasKeep OR hasLoadDirect;
 
         IF hasAnyPunchWork AND (((NOT PrimaryIsPunch) AND NOT SecondaryDone) OR (PrimaryIsPunch AND NOT PrimaryDone)) THEN
@@ -896,7 +914,7 @@ ELSE
           END_IF;
         END_FOR;
 
-        hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove);
+        hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove OR hasKeepRotation);
         hasAnyPunchWork := hasUnloadDirect OR hasRelocate OR hasDragging OR hasDraggingLoad OR hasKeep OR hasLoadDirect;
 
         IF hasAnyPunchWork AND (((NOT PrimaryIsPunch) AND NOT SecondaryDone) OR (PrimaryIsPunch AND NOT PrimaryDone)) THEN
@@ -966,7 +984,7 @@ ELSE
         END_IF;
       END_FOR;
 
-      hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove);
+      hasRelocate := hasKeep AND (hasDragging OR hasDraggingLoad OR hasDragKeepMove OR hasKeepRotation);
       hasAnyPunchWork := hasUnloadDirect OR hasRelocate OR hasDragging OR hasDraggingLoad OR hasKeep OR hasLoadDirect;
 
       IF hasAnyPunchWork AND (((NOT PrimaryIsPunch) AND NOT SecondaryDone) OR (PrimaryIsPunch AND NOT PrimaryDone)) THEN
@@ -1003,5 +1021,5 @@ END_IF;
 
 lastTrigger := Trigger;
 
-(* State_Machine.V3: compatible with Punch_Relocate V19 completion contract;
-   drag-keep worker requests are wired to Relocate by the PLC program. *)
+(* V4: Relocate completion must leave keep-list physical orientations equal
+   to their requested orientations and consume all pending drag work. *)

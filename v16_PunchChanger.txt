@@ -1,5 +1,7 @@
 FUNCTION_BLOCK PunchChanger
-(* Development version: combined drag matching requires CODESYS and machine validation. *)
+(* V16 development only: rotation-different keep pairs require the updated
+   State Machine, Relocate and movement FBs. Do not use on the machine until
+   the complete integration, CODESYS and machine validation are finished. *)
 
 VAR_INPUT
 	Trigger : BOOL ;
@@ -315,6 +317,16 @@ IF Unload THEN
 
   FOR i := 1 TO 15 DO
     IF PFields_Old[i,3] <> '' THEN
+      IF (PFields_Old[i,8] <> '0') AND (PFields_Old[i,8] <> '1') THEN
+        ValidityFlag := FALSE;
+        PackageState := PPackageState.INVALID;
+        NextActionHint := PNextActionHint.INVALID_ABORT;
+        Error := TRUE;
+        ErrorText := CONCAT('INVALID: physical rotation unknown: ', PFields_Old[i,3]);
+        Busy := FALSE;
+        Done := TRUE;
+        RETURN;
+      END_IF;
       oldCount := oldCount + 1;
       UnloadOnlyList[i] := TRUE;
       PerIndexStatus[i] := PIndexStatus.DIFF;
@@ -486,6 +498,7 @@ IF Unload THEN
       Retain_ATCUnloadPunchList[c,4] := REAL_TO_STRING(PunchLength[e,d]);
       Retain_ATCUnloadPunchList[c,5] := REAL_TO_STRING(PunchPosition[e,d]);
       Retain_ATCUnloadPunchList[c,6] := REAL_TO_STRING(PunchHorn[e,d]);
+      Retain_ATCUnloadPunchList[c,8] := PFields_Old[tmpInt,8];
       Retain_ATCUnloadPunchList[c,12] := INT_TO_STRING(tmpInt);
     END_IF;
   END_FOR;
@@ -553,6 +566,17 @@ ELSIF Trigger THEN
     IF NewName <> '' THEN
       newCount := newCount + 1;
       NewLen := PFields[i,7];
+
+      IF (PFields[i,8] <> '0') AND (PFields[i,8] <> '1') THEN
+        ValidityFlag := FALSE;
+        PackageState := PPackageState.INVALID;
+        NextActionHint := PNextActionHint.INVALID_ABORT;
+        Error := TRUE;
+        ErrorText := CONCAT('INVALID: requested rotation: ', NewName);
+        Busy := FALSE;
+        Done := TRUE;
+        RETURN;
+      END_IF;
 
       foundIndex := 0;
 
@@ -634,6 +658,16 @@ ELSIF Trigger THEN
     MatchSlot[j] := 0;
 
     IF OldName <> '' THEN
+      IF (PFields_Old[j,8] <> '0') AND (PFields_Old[j,8] <> '1') THEN
+        ValidityFlag := FALSE;
+        PackageState := PPackageState.INVALID;
+        NextActionHint := PNextActionHint.INVALID_ABORT;
+        Error := TRUE;
+        ErrorText := CONCAT('INVALID: physical rotation unknown: ', OldName);
+        Busy := FALSE;
+        Done := TRUE;
+        RETURN;
+      END_IF;
       FOR indicatorColumn := 10 TO 11 DO
         indicatorValue := 0;
         indicatorLimit := 16;
@@ -678,10 +712,12 @@ ELSIF Trigger THEN
     END_IF;
   END_FOR;
 
+  (* Match same orientation first; remaining compatible punches may rotate. *)
+  FOR MatchPass := 1 TO 2 DO
   FOR i := 1 TO 15 DO
     NewName := PFields[i,3];
 
-    IF NewName <> '' THEN
+    IF (NewName <> '') AND (NewMatchedToOld[i] = 0) THEN
       NewLen := PFields[i,7];
       NewHorn := PFields[i,9];
       NewRot := PFields[i,8];
@@ -692,7 +728,6 @@ ELSIF Trigger THEN
         NewLenReal := STRING_TO_REAL(NewLen);
       END_IF;
 
-      NewMatchedToOld[i] := 0;
       a := 1;
 
       WHILE
@@ -716,7 +751,7 @@ ELSIF Trigger THEN
           IF
             (NewName = OldName) AND
             (NewHorn = OldHorn) AND
-            (NewRot = OldRot) AND
+            ((MatchPass = 2) OR (NewRot = OldRot)) AND
             (ABS(NewLenReal - OldLenReal) <= eps)
           THEN
             (* Within the selected drag drawer, retain the highest compatible slot. *)
@@ -729,7 +764,7 @@ ELSIF Trigger THEN
                    (MatchSlot[MatchOther] > MatchSlot[OldAvailIndex[MatchBest]]) AND
                    (PFields_Old[MatchOther,3] = NewName) AND
                    (PFields_Old[MatchOther,9] = NewHorn) AND
-                   (PFields_Old[MatchOther,8] = NewRot) AND
+                   ((MatchPass = 2) OR (PFields_Old[MatchOther,8] = NewRot)) AND
                    (ABS(STRING_TO_REAL(PFields_Old[MatchOther,7]) - NewLenReal) <= eps) THEN
                   MatchBest := b;
                 END_IF;
@@ -756,9 +791,13 @@ ELSIF Trigger THEN
         END_IF;
       END_WHILE;
 
-      IF NewMatchedToOld[i] = 0 THEN
-        LoadOnlyList[i] := TRUE;
-      END_IF;
+    END_IF;
+  END_FOR;
+  END_FOR;
+
+  FOR i := 1 TO 15 DO
+    IF (PFields[i,3] <> '') AND (NewMatchedToOld[i] = 0) THEN
+      LoadOnlyList[i] := TRUE;
     END_IF;
   END_FOR;
 
@@ -873,11 +912,9 @@ ELSIF Trigger THEN
                ((MatchSlot[a] < MatchSlot[b]) AND (MatchTargetZ[i] > MatchTargetZ[j])) THEN
               IF (PFields[i,3] = PFields_Old[b,3]) AND
                  (PFields[i,9] = PFields_Old[b,9]) AND
-                 (PFields[i,8] = PFields_Old[b,8]) AND
                  (ABS(STRING_TO_REAL(PFields[i,7]) - STRING_TO_REAL(PFields_Old[b,7])) <= eps) AND
                  (PFields[j,3] = PFields_Old[a,3]) AND
                  (PFields[j,9] = PFields_Old[a,9]) AND
-                 (PFields[j,8] = PFields_Old[a,8]) AND
                  (ABS(STRING_TO_REAL(PFields[j,7]) - STRING_TO_REAL(PFields_Old[a,7])) <= eps) THEN
                 NewMatchedToOld[i] := b;
                 NewMatchedToOld[j] := a;
@@ -1277,6 +1314,7 @@ ELSIF Trigger THEN
         Retain_ATCUnloadPunchList[c,4] := REAL_TO_STRING(PunchLength[e,d]);
         Retain_ATCUnloadPunchList[c,5] := REAL_TO_STRING(PunchPosition[e,d]);
         Retain_ATCUnloadPunchList[c,6] := REAL_TO_STRING(PunchHorn[e,d]);
+        Retain_ATCUnloadPunchList[c,8] := PFields_Old[tmpInt,8];
         Retain_ATCUnloadPunchList[c,12] := INT_TO_STRING(tmpInt);
       END_IF;
     END_FOR;
@@ -1639,7 +1677,6 @@ ELSIF Trigger THEN
           CombinedValid := FALSE;
         ELSE
           IF (PFields[i,3] <> PFields[j,3]) OR
-             (PFields[i,8] <> PFields[j,8]) OR
              (PFields[i,9] <> PFields[j,9]) OR
              (ABS(STRING_TO_REAL(PFields[i,7]) - STRING_TO_REAL(PFields[j,7])) > eps) THEN
             CombinedValid := FALSE;
@@ -1650,7 +1687,6 @@ ELSIF Trigger THEN
             ELSE
               CombinedFirst := CombinedOld[i];
               IF (PFields[i,3] <> PFields_Old[CombinedFirst,3]) OR
-                 (PFields[i,8] <> PFields_Old[CombinedFirst,8]) OR
                  (PFields[i,9] <> PFields_Old[CombinedFirst,9]) OR
                  (ABS(STRING_TO_REAL(PFields[i,7]) -
                       STRING_TO_REAL(PFields_Old[CombinedFirst,7])) > eps) THEN
@@ -1939,6 +1975,10 @@ ELSIF Trigger THEN
         IF tmpPos < RelocateThreshold THEN
           hasRelocateOverlap := TRUE;
         END_IF;
+      END_IF;
+
+      IF Retain_KeepPunchList[a,8] <> Retain_KeepPunchListNew[a,8] THEN
+        hasRelocateOverlap := TRUE;
       END_IF;
 
       IF hasRelocateOverlap THEN
