@@ -1,14 +1,10 @@
-(* Gelistirme surumu: CODESYS derlemesi ve makine guvenlik dogrulamasi gereklidir.
-   CMD bir PLC cevrimlik pulse'tir. Done/Error yeni CMD veya Stop ile temizlenir.
-   V17 bu protokole henuz uyumlu degildir; entegrasyondan once guncellenmelidir.
-   Stop sonrasi otomatik devam yoktur. Eksenlerin durdurulmasi merkezi yapidadir. *)
-FUNCTION_BLOCK Punch_Relocate_SubDraggLoad
+FUNCTION_BLOCK Punch_Relocate_SubDragLoad
 VAR_INPUT
   CMD : BOOL;
   Stop : BOOL;
 END_VAR
 VAR_OUTPUT
-  Done : BOOL;
+  Done  :BOOL;
   Error : BOOL;
 END_VAR
 VAR
@@ -34,6 +30,12 @@ VAR
   XDone : BOOL;
   RDone : BOOL;
   i : INT;
+  DXDone : BOOL;
+  RotNeeded : BOOL;
+  PhysRot : STRING(1);
+  SH_AtSafe : BOOL;
+  SH_PickedBack : BOOL;
+  ROT_Rotated : BOOL;
   ClampOff_Timer : TON;
   ClampOn_Timer : TON;
 END_VAR
@@ -85,6 +87,7 @@ IF StartEdge THEN
       ErrorText := 'Direct drawer is not a drag drawer';
     ELSIF (Snapshot[3] = '') OR (Snapshot[6] = '') OR
           (Snapshot[8] <> '0') OR
+          ((DragLoadTargetRotation <> '0') AND (DragLoadTargetRotation <> '1')) OR
           (STRING_TO_INT(Snapshot[10]) <> Drawer) OR
           (STRING_TO_INT(Snapshot[11]) <> Slot) THEN
       Error := TRUE;
@@ -98,8 +101,11 @@ IF StartEdge THEN
         DestinationZ := TargetProgramZ + REAL_TO_LREAL(Retain_ZParameters[19])
                         + REAL_TO_LREAL(PunchHoleOffset[Drawer,Slot]);
         TargetRack := TO_INT((Drawer - 1) / 4) + 1;
-        ZDone := FALSE; DRDone := FALSE;
+        ZDone := FALSE; DRDone := FALSE; DXDone := FALSE;
         XDone := FALSE; RDone := FALSE;
+        RotNeeded := (DragLoadTargetRotation = '1');
+        PhysRot := '0';
+        SH_AtSafe := FALSE; SH_PickedBack := FALSE; ROT_Rotated := FALSE;
         WH_State := PRelocate_WH_SubDrLoad_SubState.WH_INIT;
         SH_State := PRelocate_SH_SubDrLoad_SubState.SH_INIT;
         ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INIT_CHECK_POSITION;
@@ -165,7 +171,84 @@ IF Active AND NOT Error THEN
         ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_READY;
       END_IF;
     PRelocate_RotArm_SubDrLoad_SubState.ROT_READY:
-      ;
+      IF RotNeeded AND SH_AtSafe AND NOT SH_PickedBack THEN
+        IF Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
+          ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_ARM_UNLOCK_CMD;
+        ELSE
+          Error := TRUE; ErrorText := 'Punch not locked on rotation arm';
+        END_IF;
+      END_IF;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_ARM_UNLOCK_CMD:
+      Fmsc_PLC_IO.Rotation_Arm_Locking_Valve := FALSE;
+      Fmsc_PLC_IO.Rotation_Arm_Unlocking_Valve := TRUE;
+      ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_WAIT_ARM_UNLOCKED;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_WAIT_ARM_UNLOCKED:
+      IF Fmsc_PLC_IO.Rotation_Arm_Unlocked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Unlocked_CH3 THEN
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_W_TO_0_REQ;
+      END_IF;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_W_TO_0_REQ:
+      arAxes[EN_Axes.ATC_W].TargetPos := 0.0;
+      arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := TRUE;
+      ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_W_TO_0_WAIT;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_W_TO_0_WAIT:
+      IF (NOT arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs) AND
+         (ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) > Eps) THEN
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_W_TO_0_REQ;
+      END_IF;
+      IF ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_ARM_LOCK_CMD;
+      END_IF;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_ARM_LOCK_CMD:
+      Fmsc_PLC_IO.Rotation_Arm_Unlocking_Valve := FALSE;
+      Fmsc_PLC_IO.Rotation_Arm_Locking_Valve := TRUE;
+      ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_WAIT_ARM_LOCKED;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_WAIT_ARM_LOCKED:
+      IF Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 AND
+         Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm AND
+         (ABS(arAxes[EN_Axes.ATC_W].ActualPos) <= Eps) THEN
+        PhysRot := '1';
+        ROT_Rotated := TRUE;
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_WAIT_SHUTTLE_PICKBACK;
+      END_IF;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_WAIT_SHUTTLE_PICKBACK:
+      IF SH_PickedBack THEN
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_UNLOCK_CMD;
+      END_IF;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_UNLOCK_CMD:
+      IF arAxes[EN_Axes.ATC_Z].ActualPos > TO_LREAL(Retain_ZParameters[9]) THEN
+        Fmsc_PLC_IO.Rotation_Arm_Locking_Valve := FALSE;
+        Fmsc_PLC_IO.Rotation_Arm_Unlocking_Valve := TRUE;
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_WAIT_UNLOCKED;
+      END_IF;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_WAIT_UNLOCKED:
+      IF Fmsc_PLC_IO.Rotation_Arm_Unlocked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Unlocked_CH3 THEN
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_W_TO_180_REQ;
+      END_IF;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_W_TO_180_REQ:
+      IF arAxes[EN_Axes.ATC_Z].ActualPos > TO_LREAL(Retain_ZParameters[9]) THEN
+        arAxes[EN_Axes.ATC_W].TargetPos := 180.0;
+        arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := TRUE;
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_W_TO_180_WAIT;
+      END_IF;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_W_TO_180_WAIT:
+      IF (NOT arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs) AND
+         (ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) > Eps) THEN
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_W_TO_180_REQ;
+      END_IF;
+      IF ABS(arAxes[EN_Axes.ATC_W].ActualPos - arAxes[EN_Axes.ATC_W].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_LOCK_CMD;
+      END_IF;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_LOCK_CMD:
+      Fmsc_PLC_IO.Rotation_Arm_Unlocking_Valve := FALSE;
+      Fmsc_PLC_IO.Rotation_Arm_Locking_Valve := TRUE;
+      ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_WAIT_LOCKED;
+    PRelocate_RotArm_SubDrLoad_SubState.ROT_INT_RETURN_WAIT_LOCKED:
+      IF Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 AND
+         (ABS(arAxes[EN_Axes.ATC_W].ActualPos - 180.0) <= Eps) THEN
+        ROT_State := PRelocate_RotArm_SubDrLoad_SubState.ROT_READY;
+      END_IF;
     ELSE
       Error := TRUE; ErrorText := 'Invalid rotation arm state';
   END_CASE;
@@ -433,19 +516,144 @@ IF Active AND NOT Error THEN
         END_IF;
       END_IF;
     PRelocate_SH_SubDrLoad_SubState.SH_MARK_PUNCH_USED:
-      SH_State := PRelocate_SH_SubDrLoad_SubState.SH_PRESS_CLAMPS_OFF_CMD;
+      IF RotNeeded THEN
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_Z_DR_TO_ARM_REQ;
+      ELSE
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_PRESS_CLAMPS_OFF_CMD;
+      END_IF;
+
+    (* Hedef yon 1: drawer'dan alinan punch arm orta konumuna surulur, arm'da dondurulur, geri alinir *)
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_Z_DR_TO_ARM_REQ:
+      arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[11]);
+      arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam5[Drawer]);
+      arAxes[EN_Axes.ATC_DR].AxisAutoAccelerationRamp := Retain_DRParameters[17];
+      arAxes[EN_Axes.ATC_DR].AxisAutoDecelerationRamp := Retain_DRParameters[18];
+      arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+      arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+      ZDone := FALSE; DRDone := FALSE;
+      SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_Z_DR_TO_ARM_WAIT;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_Z_DR_TO_ARM_WAIT:
+      IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE; ZDone := TRUE;
+      END_IF;
+      IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE; DRDone := TRUE;
+      END_IF;
+      IF ZDone AND DRDone THEN
+        arAxes[EN_Axes.ATC_DR].AxisAutoAccelerationRamp := Retain_DRParameters[13];
+        arAxes[EN_Axes.ATC_DR].AxisAutoDecelerationRamp := Retain_DRParameters[14];
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_PIN2_INSIDE_CMD;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_PIN2_INSIDE_CMD:
+      Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+      Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := TRUE;
+      SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PIN2_INSIDE;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PIN2_INSIDE:
+      IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
+        Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+        Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := FALSE;
+        Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := TRUE;
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PUNCH_LOCKED;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PUNCH_LOCKED:
+      IF Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_PIN1_INSIDE_CMD;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_PIN1_INSIDE_CMD:
+      Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
+      Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := TRUE;
+      SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PIN1_INSIDE;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PIN1_INSIDE:
+      IF Fmsc_PLC_IO.Shuttle_Pin1_Inside THEN
+        Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_SAFE_REQ;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_SAFE_REQ:
+      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+      arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(Retain_DRParameters[8]);
+      arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[8]);
+      arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+      arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+      arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+      ZDone := FALSE; DRDone := FALSE; DXDone := FALSE;
+      SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_SAFE_WAIT;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_SAFE_WAIT:
+      IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE; ZDone := TRUE;
+      END_IF;
+      IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE; DRDone := TRUE;
+      END_IF;
+      IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE; DXDone := TRUE;
+      END_IF;
+      IF ZDone AND DRDone AND DXDone THEN
+        SH_AtSafe := TRUE;
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_ARM_ROTATED;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_ARM_ROTATED:
+      IF ROT_Rotated THEN
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_PICKUP_REQ;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_PICKUP_REQ:
+      arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[11]);
+      arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[Drawer]);
+      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam7[Drawer]);
+      arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+      arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+      arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+      ZDone := FALSE; DRDone := FALSE; DXDone := FALSE;
+      SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_PICKUP_WAIT;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_PICKUP_WAIT:
+      IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE; ZDone := TRUE;
+      END_IF;
+      IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE; DRDone := TRUE;
+      END_IF;
+      IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE; DXDone := TRUE;
+      END_IF;
+      IF ZDone AND DRDone AND DXDone THEN
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_PIN1_OUTSIDE_CMD;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_PIN1_OUTSIDE_CMD:
+      Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
+      Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := TRUE;
+      SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PIN1_OUTSIDE;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PIN1_OUTSIDE:
+      IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+        Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
+        Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := FALSE;
+        Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := TRUE;
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PUNCH_RELEASED;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PUNCH_RELEASED:
+      IF NOT Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_PIN2_OUTSIDE_CMD;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_PIN2_OUTSIDE_CMD:
+      Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+      Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := TRUE;
+      SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PIN2_OUTSIDE;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_PIN2_OUTSIDE:
+      IF Fmsc_PLC_IO.Shuttle_Pin2_Outside THEN
+        Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+        SH_PickedBack := TRUE;
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_PRESS_CLAMPS_OFF_CMD;
+      END_IF;
     PRelocate_SH_SubDrLoad_SubState.SH_PRESS_CLAMPS_OFF_CMD:
       Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
       Fmsc_PLC_IO.Press_Lower_ClampOn := FALSE;
       SH_State := PRelocate_SH_SubDrLoad_SubState.SH_WAIT_PRESS_CLAMPS_OFF;
     PRelocate_SH_SubDrLoad_SubState.SH_WAIT_PRESS_CLAMPS_OFF:
-      IF ClampOff_Timer.Q THEN
+      IF ClampOff_Timer.Q AND NOT  FMSC_PLC_IO.Press_Upper_Clamp_Ok AND NOT FMSC_PLC_IO.Press_Lower_Clamp_Ok THEN
         SH_State := PRelocate_SH_SubDrLoad_SubState.SH_Z_DR_TO_PRESS_LOADPOS_REQ;
       END_IF;
     PRelocate_SH_SubDrLoad_SubState.SH_Z_DR_TO_PRESS_LOADPOS_REQ:
       arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := (Retain_ZParameters[1] * Retain_ZParameters[2]) / 100;
       arAxes[EN_Axes.ATC_Z].TargetPos := DestinationZ;
-      arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam6[Drawer]);
+      arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam4[Drawer]);
       arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
       arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
       ZDone := FALSE; DRDone := FALSE;
@@ -461,8 +669,22 @@ IF Active AND NOT Error THEN
       END_IF;
       IF ZDone AND DRDone THEN
         arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_DR_TO_PRESS_LOADPOS_REQ;
+      END_IF;
+	  
+    PRelocate_SH_SubDrLoad_SubState.SH_DR_TO_PRESS_LOADPOS_REQ:
+	
+        arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam6[Drawer]);
+        arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+        SH_State := PRelocate_SH_SubDrLoad_SubState.SH_DR_TO_PRESS_LOADPOS_WAIT;
+ 
+	  
+    PRelocate_SH_SubDrLoad_SubState.SH_DR_TO_PRESS_LOADPOS_WAIT:
+      IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
         SH_State := PRelocate_SH_SubDrLoad_SubState.SH_PIN2_INSIDE_CMD;
       END_IF;
+	  
     PRelocate_SH_SubDrLoad_SubState.SH_PIN2_INSIDE_CMD:
       Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
       Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := TRUE;
@@ -477,7 +699,7 @@ IF Active AND NOT Error THEN
       Fmsc_PLC_IO.Press_Lower_ClampOn := TRUE;
       SH_State := PRelocate_SH_SubDrLoad_SubState.SH_WAIT_PRESS_CLAMPS_ON;
     PRelocate_SH_SubDrLoad_SubState.SH_WAIT_PRESS_CLAMPS_ON:
-      IF ClampOn_Timer.Q THEN
+      IF ClampOn_Timer.Q  THEN
         SH_State := PRelocate_SH_SubDrLoad_SubState.SH_WAIT_PRESS_CLAMPS_OK;
       END_IF;
     PRelocate_SH_SubDrLoad_SubState.SH_WAIT_PRESS_CLAMPS_OK:
@@ -500,16 +722,27 @@ IF Active AND NOT Error THEN
     PRelocate_SH_SubDrLoad_SubState.SH_DX_TO_SAFE_WAIT:
       IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= Eps THEN
         arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+        IF RotNeeded THEN
+          SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_ARM_HOME;
+        ELSE
+          SH_State := PRelocate_SH_SubDrLoad_SubState.SH_COMMIT;
+        END_IF;
+      END_IF;
+    PRelocate_SH_SubDrLoad_SubState.SH_ROT_WAIT_ARM_HOME:
+      IF ROT_Rotated AND (ROT_State = PRelocate_RotArm_SubDrLoad_SubState.ROT_READY) THEN
         SH_State := PRelocate_SH_SubDrLoad_SubState.SH_COMMIT;
       END_IF;
     PRelocate_SH_SubDrLoad_SubState.SH_COMMIT:
       IF (PFields_Old[OldIndex,3] <> '') OR NOT PunchUsed[Drawer,Slot] THEN
         Error := TRUE; ErrorText := 'Inventory changed before load commit';
+      ELSIF RotNeeded <> ROT_Rotated THEN
+        Error := TRUE; ErrorText := 'Rotation result mismatch';
       ELSE
         FOR i := 1 TO 12 DO
           PFields_Old[OldIndex,i] := Snapshot[i];
         END_FOR;
         PFields_Old[OldIndex,6] := LREAL_TO_STRING(TargetProgramZ);
+        PFields_Old[OldIndex,8] := PhysRot;
         OldAssignedDrawer[OldIndex] := Drawer;
         OldAssignedSlot[OldIndex] := Slot;
         Current_Punch_Count := Current_Punch_Count + 1;
@@ -535,3 +768,5 @@ IF Error AND Active THEN
   arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
 END_IF;
+
+(* Punch_Relocate_SubDragLoad V2: Execute cikisi kaldirildi; DragLoadTargetRotation=1 icin arm teslim, 180->0 dondurme, geri alim ve arm 180 donusu eklendi; commit'te PFields_Old[,8] fiziksel yone yazilir. *)

@@ -1,9 +1,9 @@
 # Rotation Güncelleme Notları (toplu güncelleme bekliyor)
 
-Durum: PunchChanger V16, State Machine V4, Punch_Unloading V6 ve
-Punch_DraggUnload V7 kullanıcının CODESYS projesine aktarıldı; Relocate
-V21 ve hareket FB'lerinin rotation entegrasyonu henüz yapılmadı. Taslakları
-mevcut FB'lerle makinede kullanmayın.
+Durum: PunchChanger V16, State Machine V4, Punch_Unloading V6,
+Punch_DraggUnload V7 ve Punch_DraggLoad V3 kullanıcının CODESYS projesine
+aktarıldı. Relocate V21 planlayıcısı taslaktır; hareket FB'leriyle rotation
+entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
 
 ## PunchChanger V16 taslağı
 - `PFields[,8]` istenen, `PFields_Old[,8]` kayıtlı fiziksel yön olarak kullanılır.
@@ -66,9 +66,75 @@ mevcut FB'lerle makinede kullanmayın.
   otomatik toparlanma yoktur. Tam PLC çevrimi ve makine güvenlik doğrulaması
   yapılmadan makinede kullanılmamalıdır.
 
+## Punch_DraggLoad V3 (CODESYS'e aktarıldı, makine doğrulaması bekliyor)
+- Güncel V2 temel alındı. Arm'a teslim: pin2 içeri, punch kilidi, pin1
+  içeri; geri alım: pin1 dışarı, punch kilidi açma, pin2 dışarı.
+- Arm kılavuz kilidi ve W 180° dönüşü, shuttle press yönüne geçerken
+  Z actual kesinlikle `Retain_ZParameters[9]` üzerindeyse başlar. Hedef
+  bu sınırı geçmezse tamamlanma bekler; sınır makinede doğrulanmalıdır.
+- Drawer'dan alınan punch'ın yönü `0` kabul edilir; W 0° ve kilit
+  sensörleri doğrulandığında FB içindeki fiziksel yön `1` olur.
+  `PFields_Old` ancak punch abkanta takılınca, yön hedefle eşleşirse ve
+  hedef satır boşsa güncellenir; dolu satır hata ile korunur.
+- Kesinti/Abort sonrası arm veya Shuttle üzerindeki punch için otomatik
+  toparlanma yoktur. Tam PLC çevrimi ve makine güvenlik doğrulaması
+  yapılmadan makinede kullanılmamalıdır.
+
 ## Donanım kuralı
 - Punch'ın arm'a kilitlenmesi: `Rotation_Arm_Punch_Lock_Valve` / `Rotation_Arm_Punch_Unlock_Valve`, sensör `Punch_Locked_on_Rotation_Arm`.
 - Arm 0°/180° kılavuz pimleri ve arm kilidi: `Rotation_Arm_Locking_Valve` / `Rotation_Arm_Unlocking_Valve`.
+
+## Punch_Relocate V21 planlayıcı taslağı
+- Keep için `PFields_Old[,8]` fiziksel, yeni keep listesinin 8. sütunu hedef
+  yöndür; yalnız `0`/`1` geçerlidir. Aynı yönde sırf rotation yapılmaz.
+  Yön değişirse doğrudan arm işlemi planlanır; drag için mevcut düşük-Z
+  erişim modeli geçerli değilse geçici unload/load uygulanır.
+- Geçici unload, drawer'a `0` yönünde dönüşü; load ise hedef yönü şart koşar.
+  Dispatcher global `DragLoadTargetRotation` ve drawer'daki `0` snapshot'ını
+  hazırlar. Unload Done sonrası orijinal yön, ayrı bir sonuç veya sensörle
+  doğrulanmaz; worker sekansının gereğidir. Kayıt kontrolleri sonrası snapshot
+  ve listeler güncellenir.
+- Rotation worker'a satır, drawer/slot, sıra, drag/direct, kaynak ve hedef
+  program Z, hedef yön ve kaynak snapshot global değişkenlerden aktarılır.
+  Worker, Done öncesi fiziksel sonuca göre `PFields_Old` Z ve yönünü günceller.
+  Sonuç arayüzü Done/Error ile sınırlıdır; sonuç sıra numarası kontrol edilmez.
+  Done tek başına fiziksel doğrulama değildir.
+- Alt FB'ler: `Punch_Relocate_SubDragUnload` / `SubDragLoad` V2 rotation
+  destekler (aşağıya bakın). Direct rotation FB (`Punch_SubDraggDirectRotation`)
+  hazırdır. Keep V2 rotation'lı drag punch'ı aynı yönüyle kaydırır (rotation arm ve geçici unload yok). Düşük-Z erişim
+  varsayımı gerçek arm geometrisiyle doğrulanmalıdır. CODESYS derlemesi, PLC
+  çevrimi ve makine güvenlik testleri yapılmadı; taslağı makinede kullanmayın.
+
+## Punch_Relocate_SubDragUnload / SubDragLoad V2 (taslak, makine doğrulaması bekliyor)
+- Ortak: `Execute` çıkışı kaldırıldı (yalnız CMD, Stop girişleri; Done, Error
+  çıkışları). V1 `SubDragg…` dosyaları silindi, yerine `v2_…SubDragUnload` /
+  `v2_…SubDragLoad` geldi. Rotation verisi globallerden okunur.
+- Unload V2: `Snapshot[8]` '0' veya '1'. '1' ise abkanttan alınan punch Z ile
+  `Retain_ZParameters[11]`'e sürüklenir (DR/DX yerinde), pin2 içeri → arm punch
+  kilidi → pin1 içeri → press clamp ON → DX[3]/DR[8]/Z[8] güvenli konum.
+  Arm 180→0 döner ve kilitlenir (`PFields_Old[,8]`='0'), punch Z[11],
+  `pDrawerParam3`, `pDrawerParam9` konumundan geri alınır (pin1 dışarı → punch
+  unlock → pin2 dışarı). Arm 180'e dönüşü punch drawer konumunda ve Z<Z[8]
+  iken başlar. Drawer'a 0 yönünde bırakılır; commit `PFields_Old[,8]`'in
+  fiziksel yönle uyuşmasını doğrular. '0' ise mevcut akış korunur.
+- Load V2: `Snapshot[8]` '0' kalır; global `DragLoadTargetRotation` '0'/'1'
+  olmalı. '1' ise drawer'dan alınan punch Z[11]/`pDrawerParam5` konumunda arm'a
+  teslim edilir, DX[4]/DR[8]/Z[8] güvenli konumdan arm döner, geri alım
+  `pDrawerParam3`/`pDrawerParam7` ile yapılır. Arm 180'e dönüşü Z>Z[9] iken
+  başlar. Commit `PFields_Old[,8]`'e fiziksel yönü (`PhysRot`) yazar;
+  `RotNeeded` ile döndürme sonucu uyuşmazsa Error.
+- Her iki FB'de yeni SH/ROT state'leri enum dosyalarına eklenmelidir; akış
+  sırasına göre düzenlenmiş ve yorumlanmış liste `SubEnumlar_V2.txt`
+  (repo dışı, oturum dosyaları).
+- Punch arm veya shuttle üzerindeyken Stop/Error sonrası otomatik recovery
+  yoktur. CODESYS derlemesi, PLC çevrimi ve makine testi yapılmadı.
+
+## Punch_SubDraggDirectRotation V1 (taslak, makine doğrulaması bekliyor)
+- Relocate `RotationRequest` ile CMD verir; FB yalnız Done/Error döner, `Rotation*` globallerini okur. WH engine yoktur (drawer'a gidilmez).
+- Drag ve direct dalı: abkanttan al → arm'a kilitle → güvenli konum → arm 180→0 → geri al → abkanta yeni yönde tak → arm 180'e dön (Z > `Z[9]` ve `SH_ArmClear`).
+- Commit: `PFields_Old[,6]`=`RotationTargetProgramZ`, `[,8]`=hedef yön; PunchUsed/OldAssigned/sayaç değişmez.
+- Varsayım: drag dalında arm alma ve abkana takma DX konumu `pDrawerParam7`; direct dalında arm teslim DX=`pDrawerParam8` (onaylandı), arm geri alma DX=`pDrawerParam7`. Doğrulanmadı.
+- CODESYS derlemesi, PLC çevrimi ve makine testi yapılmadı.
 
 ## Madde 1 — PunchChanger V15 → V16: DraggUnload rotation kaynağı (KRİTİK)
 - V15 rotation bilgisini `Retain_UnloadPunchList[,8]` içine koyuyor (`PFields_Old[,8]` kopyası).
