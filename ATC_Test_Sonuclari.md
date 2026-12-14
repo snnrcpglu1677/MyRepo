@@ -272,3 +272,28 @@ Pozisyonlar ve ara liste içerikleri bu test için bildirilmedi.
   slot 3, drawer 2 / slot 4 ve drawer 1 / slot 4'e döndü.
 - **Sonuç:** Başarılı. Hata veya Done/Error çakışması bildirilmedi.
 - **Not:** Gerçek Z koordinatları ve die drawer/slot bilgileri bildirilmedi.
+
+## T18 — Üç drag punch ile geçici unload ve rotation planlaması
+
+- **Simülasyon tarihi:** 2026-12-14
+- **Başlangıç:** Yönleri 0 olan üç drag punch abkantta yüklü kabul edildi.
+  Z değerleri temsili fiziksel merkezlerdir; sınırlar 0–1000, boşluk 0 ve
+  üst slotlarda engel yok kabul edildi.
+
+| Punch | Boy | Çekmece / slot | Eski Z / yön | Yeni Z / yön |
+|---|---:|---|---|---|
+| A | 255 | 1 / 3 | 150 / 0 | Kullanılmıyor |
+| B | 200 | 2 / 4 | 400 / 0 | 700 / 0 |
+| C | 255 | 1 / 4 | 650 / 0 | 400 / 1 |
+
+- **Beklenen sıra:** A kalıcı unload; B geçici unload; C geçici unload;
+  B yeni konumuna load; C rotation sonrası yeni konumuna load.
+- **Planlayıcı sonucu:** Geçerli plan üretildi. Sıra A unload, B geçici
+  unload, C geçici unload, B Z=700 load, C Z=400 load olarak beklentiyle
+  eşleşti. C için yön değişimi gerektiği planlayıcı girdisine verildi.
+- **Sınır:** Python testi V21 planlayıcı kodunun bir bölümünü çalıştırır;
+  C'nin load sırasında döndürülmesi dahil worker hareketleri ve sensörler
+  bu senaryoda simüle edilmedi. CODESYS derlemesi ve fiziksel makine testi
+  yapılmadı.
+- **Tekrar:** `python3 -m unittest discover -s tests -v`. Test ve varsayımlar:
+  [V21 planlama simülasyonu](tests/README.md).
