@@ -403,7 +403,7 @@ IF LoadStartCmd THEN
           END_IF;
 
         PLoad_RotArm_SubState.ROT_L_INIT_MOVE_OUTSIDE_CMD:
-		IF FMSC_PLC_IO.Akas_Piston_Up_Position THEN
+		IF FMSC_PLC_IO.Akas_Piston_Up_Position THEN 
           Fmsc_PLC_IO.Rotation_Arm_Move_Inside_Valve := FALSE;
           Fmsc_PLC_IO.Rotation_Arm_Move_Outside_Valve := TRUE;
           PLoad_RotArm_SubStates := PLoad_RotArm_SubState.ROT_L_INIT_WAIT_OUTSIDE;
@@ -1324,7 +1324,7 @@ IF LoadStartCmd THEN
           PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L12_DX_TO_SAFE_REQ;
 
         PLoad_SH_SubState.PLD_L12_DX_TO_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
@@ -1388,15 +1388,10 @@ IF LoadStartCmd THEN
             tmpInt := STRING_TO_INT(Retain_ATCLoadPunchList[Current_PunchIndex,2]);
 
             arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[11]);
-            arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[tmpInt]);
-
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
-            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
 
             SH_Z_MoveRequested := TRUE;
             SH_Z_Done := FALSE;
-            SH_DR_MoveRequested := TRUE;
-            SH_DR_Done := FALSE;
 
             PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_DR_Z_TO_ROT_PICKPOS_WAIT;
           ELSE
@@ -1409,24 +1404,13 @@ IF LoadStartCmd THEN
             PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_DR_Z_TO_ROT_PICKPOS_REQ;
           END_IF;
 
-          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
-             (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
-            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_DR_Z_TO_ROT_PICKPOS_REQ;
-          END_IF;
-
           IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps THEN
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
             SH_Z_MoveRequested := FALSE;
             SH_Z_Done := TRUE;
           END_IF;
 
-          IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
-            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
-            SH_DR_MoveRequested := FALSE;
-            SH_DR_Done := TRUE;
-          END_IF;
-
-          IF SH_Z_Done AND SH_DR_Done THEN
+          IF SH_Z_Done THEN
             PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_DX_TO_ROT_ALIGN_REQ;
           END_IF;
 
@@ -1434,7 +1418,7 @@ IF LoadStartCmd THEN
           IF Retain_ATCLoadPunchList[Current_PunchIndex,2] <> '' THEN
             tmpInt := STRING_TO_INT(Retain_ATCLoadPunchList[Current_PunchIndex,2]);
 
-            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam7[tmpInt]);
+            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam9[tmpInt]);
             arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
             SH_DX_MoveRequested := TRUE;
             SH_DX_Done := FALSE;
@@ -1460,7 +1444,7 @@ IF LoadStartCmd THEN
 
         PLoad_SH_SubState.PLD_L13_DR_INSERT_TO_ROT_REQ:
           arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
-          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[3]);
+          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[5]);
           arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           SH_DR_MoveRequested := TRUE;
           SH_DR_Done := FALSE;
@@ -1479,16 +1463,10 @@ IF LoadStartCmd THEN
             SH_DR_MoveRequested := FALSE;
             SH_DR_Done := TRUE;
 
-            Fmsc_PLC_IO.Rotation_Arm_Locking_Valve := TRUE;
-            Fmsc_PLC_IO.Rotation_Arm_Unlocking_Valve := FALSE;
-            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_WAIT_ROT_PUNCH_LOCKED;
-          END_IF;
 
-        PLoad_SH_SubState.PLD_L13_WAIT_ROT_PUNCH_LOCKED:
-          IF Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
             PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_PIN2_INSIDE_CMD;
           END_IF;
-
+		  
         PLoad_SH_SubState.PLD_L13_PIN2_INSIDE_CMD:
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := TRUE;
@@ -1497,6 +1475,13 @@ IF LoadStartCmd THEN
         PLoad_SH_SubState.PLD_L13_WAIT_PIN2_INSIDE:
           IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
             Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+			Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := TRUE;
+            Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve:= FALSE;
+            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_WAIT_ROT_PUNCH_LOCKED;
+          END_IF;
+		  
+        PLoad_SH_SubState.PLD_L13_WAIT_ROT_PUNCH_LOCKED:
+          IF Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
             PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_PIN1_INSIDE_CMD;
           END_IF;
 
@@ -1512,7 +1497,7 @@ IF LoadStartCmd THEN
           END_IF;
 
         PLoad_SH_SubState.PLD_L13_DX_DR_Z_TO_ROT_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(Retain_DRParameters[8]);
           arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[8]);
 
@@ -1621,7 +1606,7 @@ IF LoadStartCmd THEN
             tmpInt := STRING_TO_INT(Retain_ATCLoadPunchList[Current_PunchIndex,2]);
 
             arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[11]);
-            arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[tmpInt]);
+            arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam5[tmpInt]);
 
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
             arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
@@ -1667,7 +1652,7 @@ IF LoadStartCmd THEN
           IF Retain_ATCLoadPunchList[Current_PunchIndex,2] <> '' THEN
             tmpInt := STRING_TO_INT(Retain_ATCLoadPunchList[Current_PunchIndex,2]);
 
-            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam7[tmpInt]);
+            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam9[tmpInt]);
             arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
             SH_DX_MoveRequested := TRUE;
             SH_DX_Done := FALSE;
@@ -1699,9 +1684,14 @@ IF LoadStartCmd THEN
         PLoad_SH_SubState.PLD_L15_WAIT_PIN1_OUTSIDE:
           IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
             Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
+            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L15_WAIT_ROTARM_RELEASED;
+          END_IF;
+		  
+        PLoad_SH_SubState.PLD_L15_WAIT_ROTARM_RELEASED:
+          IF RotArm_PunchReleased THEN
             PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L15_PIN2_OUTSIDE_CMD;
           END_IF;
-
+		  
         PLoad_SH_SubState.PLD_L15_PIN2_OUTSIDE_CMD:
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := TRUE;
@@ -1710,13 +1700,10 @@ IF LoadStartCmd THEN
         PLoad_SH_SubState.PLD_L15_WAIT_PIN2_OUTSIDE:
           IF Fmsc_PLC_IO.Shuttle_Pin2_Outside THEN
             Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
-            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L15_WAIT_ROTARM_RELEASED;
-          END_IF;
-
-        PLoad_SH_SubState.PLD_L15_WAIT_ROTARM_RELEASED:
-          IF RotArm_PunchReleased THEN
             PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L15_DONE;
           END_IF;
+
+
 
         PLoad_SH_SubState.PLD_L15_DONE:
           Local_Shuttle_State := Shuttle_States.L_Punch_positioning_progress;
@@ -1736,8 +1723,56 @@ IF LoadStartCmd THEN
           SH_Z_Done := FALSE;
           SH_DR_MoveRequested := FALSE;
           SH_DR_Done := FALSE;
-           PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_Z_DR_TO_PRESS_LOADPOS_REQ;
+           PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_DR_PICK_FROM_ROTARM_REQ;
+		   
+        PLoad_SH_SubState.PLD_L16_DR_PICK_FROM_ROTARM_REQ:		   
+		
+          arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
+          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos - TO_LREAL(Retain_DRParameters[5]);
+          arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+          SH_DR_MoveRequested := TRUE;
+          SH_DR_Done := FALSE;
 
+          PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_DR_PICK_FROM_ROTARM_WAIT;		
+   
+        PLoad_SH_SubState.PLD_L16_DR_PICK_FROM_ROTARM_WAIT:		
+		
+          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
+            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_DR_PICK_FROM_ROTARM_REQ;
+          END_IF;
+
+          IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+            arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[1];
+            SH_DR_MoveRequested := FALSE;
+            SH_DR_Done := TRUE;
+
+            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_DX_TO_SAFE_REQ;
+          END_IF;	
+	
+        PLoad_SH_SubState.PLD_L16_DX_TO_SAFE_REQ:		
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
+          arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+          SH_DX_MoveRequested := TRUE;
+          SH_DX_Done := FALSE;
+
+          PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_DX_TO_SAFE_WAIT;
+
+        PLoad_SH_SubState.PLD_L16_DX_TO_SAFE_WAIT:
+          IF (NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs) AND
+             (ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) > WH_Eps) THEN
+            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_DX_TO_SAFE_REQ;
+          END_IF;
+
+          IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+            SH_DX_MoveRequested := FALSE;
+            SH_DX_Done := TRUE;
+
+            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_Z_DR_TO_PRESS_LOADPOS_REQ;
+          END_IF;
+	
         PLoad_SH_SubState.PLD_L16_Z_DR_TO_PRESS_LOADPOS_REQ:
           IF (Retain_LoadPunchList[Current_PunchIndex,6] <> '') AND
              (Retain_ATCLoadPunchList[Current_PunchIndex,2] <> '') THEN
@@ -1767,22 +1802,11 @@ IF LoadStartCmd THEN
             PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_Z_DR_TO_PRESS_LOADPOS_REQ;
           END_IF;
 
-          //IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
-          //   (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
-          //  PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_Z_DR_TO_PRESS_LOADPOS_REQ;
-          //END_IF;
-
           IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps THEN
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
             SH_Z_MoveRequested := FALSE;
             SH_Z_Done := TRUE;
           END_IF;
-
-//           IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
-//             arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
-//             SH_DR_MoveRequested := FALSE;
-//             SH_DR_Done := TRUE;
-//           END_IF;
 
           IF SH_Z_Done THEN
             PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_DX_TO_PRESS_ALIGN_REQ;
@@ -1868,18 +1892,18 @@ IF LoadStartCmd THEN
 
 			PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L17_PIN2_INSIDE_CMD;
           END_IF;
-
+		  
         PLoad_SH_SubState.PLD_L17_PIN2_INSIDE_CMD:
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := TRUE;
-          PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L17_WAIT_PIN2_INSIDE;
-
+          PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L17_WAIT_PIN2_INSIDE;		 
+ 
         PLoad_SH_SubState.PLD_L17_WAIT_PIN2_INSIDE:
-
+		
           IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
             Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
 			PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L17_PRESS_CLAMP_ON_CMD;
-          END_IF;
+          END_IF;		  
 
         PLoad_SH_SubState.PLD_L17_PRESS_CLAMP_ON_CMD:
           Fmsc_PLC_IO.Press_Upper_ClampOn := TRUE;
@@ -1899,7 +1923,7 @@ IF LoadStartCmd THEN
           Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
           Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := TRUE;
           PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L17_WAIT_PIN1_INSIDE;
-
+		  
         PLoad_SH_SubState.PLD_L17_WAIT_PIN1_INSIDE:
           IF Fmsc_PLC_IO.Shuttle_Pin1_Inside THEN
             Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
@@ -1907,7 +1931,7 @@ IF LoadStartCmd THEN
           END_IF;
 
         PLoad_SH_SubState.PLD_L17_DX_TO_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
@@ -2033,6 +2057,4 @@ END_IF
 (* Edge memory update                                           *)
 (* ------------------------------------------------------------ *)
 lastStartCmd := LoadStartCmd;
-(* Punch_Loading.V2: Direct punch secimi sinirli liste taramasi ile yapilir;
-   drag satirlari hareket baslamadan atlanir ve son direct punch sonrasi
-   LoadDone verilir. PunchHoleOffset ve mevcut makine hareketleri korunmustur. *)
+// Punch_Loading V3

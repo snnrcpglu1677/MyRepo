@@ -145,11 +145,17 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   ilgili fiziksel kaydın `PFields_Old[,8]` değeriyle doldurulur.
 - Doğrulama: Python testi (ATC liste sütun 8) + fiziksel test (rotasyonlu punch drag unload).
 
-## Madde 2 — Loading V2 ve DraggLoad V2: teslimde punch lock komutu eksik
-- Rotasyonlu teslimde yalnız `Rotation_Arm_Locking_Valve := TRUE` komutlanıyor ve `Punch_Locked_on_Rotation_Arm` bekleniyor (`v2_Punch_Loading.txt:1482–1488`, `v2_Punch_DraggLoad.txt:1471–1477`).
-- Yapılacak: teslimde `Rotation_Arm_Punch_Lock_Valve := TRUE`, `Rotation_Arm_Punch_Unlock_Valve := FALSE` komutlanmalı; arm kilit valfi karıştırılmamalı.
-- Engine geri alma kısmı (`Unlock_Valve := TRUE`, `Lock_Valve := FALSE`) doğru görünüyor.
-- Referans (doğru olan): `v5_PuncUnloadig.txt:1509–1515`, `v6_Punch_DraggUnload.txt:1306–1311`.
+## Madde 2 — Loading ve DraggLoad: teslimde punch lock
+- Önceki V2 sürümlerinde arm kilidi komutlanıp punch kilit sensörü bekleniyordu.
+- Kullanıcının gönderdiği `Punch_Loading` V3'te ve `Punch_DraggLoad` V3'te
+  pin 2 içeri girdikten sonra punch lock komutlanır ve sensör beklenir.
+- **V3 inceleme uyarısı:** `Punch_Loading` V3 rotationsız yüklemede de
+  L16 başlangıcından arm'dan DR çıkarma adımına gider. Ayrıca L13 arm'a
+  yerleştirme ve L16 arm'dan çıkarma hareketleri kesilip REQ state'ine
+  döndüğünde hedef, anlık DR konumundan yeniden hesaplanır. Bu davranışlar
+  kullanıcıyla doğrulanmadan fiziksel test yapılmamalıdır.
+- Yeni L16 enum üyelerinin CODESYS projesindeki tanımları ve CODESYS
+  derlemesi bu dosyadan doğrulanamaz.
 
 ## Madde 3 — Sensör / simülasyon doğrulaması
 - `Punch_Lock_Sim` alternatifinin gerçek sistemde davranışı kontrol edilecek.
