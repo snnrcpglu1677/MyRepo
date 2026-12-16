@@ -2,6 +2,11 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## SubDraggKeep V3
+
+Seçili ST state'leri DX safety hedefi ve Stop'ta bu FB'nin kullandığı eksen
+isteklerinin kesilmesi için simüle edilir; fiziksel duruş test edilmez.
+
 ## SubDraggDirectRotation V2
 
 Seçili ST state'leri drag DR ön hareketi, direct teslimde kilit sırası, eksen

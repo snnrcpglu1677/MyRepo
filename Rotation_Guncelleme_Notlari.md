@@ -101,9 +101,16 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   Done tek başına fiziksel doğrulama değildir.
 - Alt FB'ler: `Punch_Relocate_SubDragUnload` V4 / `SubDragLoad` V3 rotation
   destekler (aşağıya bakın). Direct rotation FB (`Punch_SubDraggDirectRotation`
-  V2) taslaktır. Keep V2 rotation'lı drag punch'ı aynı yönüyle kaydırır (rotation arm ve geçici unload yok). Düşük-Z erişim
+  V2) taslaktır. Keep V3 rotation'lı drag punch'ı aynı yönüyle kaydırır (rotation arm ve geçici unload yok). Düşük-Z erişim
   varsayımı gerçek arm geometrisiyle doğrulanmalıdır. CODESYS derlemesi, PLC
   çevrimi ve makine güvenlik testleri yapılmadı; taslağı makinede kullanmayın.
+
+## Punch_Relocate_SubDraggKeep V3 (taslak)
+- Son DX safety hedefi `DX[3]`'tür. Stop, FB'nin kullandığı DX, DR, Z ve W
+  mutlak hareket isteklerini keser; mevcut state sıfırlama ve aktifken Z
+  hızının geri alınması korunur.
+- Stop veya Error sırasında fiziksel konum ile kayıt uyuşmayabilir; otomatik
+  toparlanma eklenmedi. CODESYS ve makine doğrulaması yapılmadı.
 
 ## Punch_Relocate_SubDragUnload V4 / SubDragLoad V3 (taslak, makine doğrulaması bekliyor)
 - Unload V4: Pin2 dışarı sensöründen sonra rotation kararından önce
