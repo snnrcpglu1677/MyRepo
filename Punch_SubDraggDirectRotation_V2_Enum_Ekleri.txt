@@ -1,0 +1,4 @@
+(* PunchRelocate_SH_SubDr_Rotation enumuna eklenecek uyeler.
+   Degerlerin CODESYS projesindeki mevcut enumla cakismadigini kontrol edin. *)
+SH_D_DR_TO_DRAG_REQ  := 7052, (* DR = pDrawerParam3[Drawer] *)
+SH_D_DR_TO_DRAG_WAIT := 7053, (* DR hedefini bekle, sonra Z ile arm'a surukle *)

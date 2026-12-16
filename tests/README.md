@@ -2,6 +2,11 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## SubDraggDirectRotation V2
+
+Seçili ST state'leri drag DR ön hareketi, direct teslimde kilit sırası, eksen
+hedefleri ve Stop için simüle edilir; PLC veya fiziksel makine testi değildir.
+
 ## SubDragLoad V3
 
 Seçili ST state'leri safety ve arm pickup hedefleriyle Stop/Error istek ve

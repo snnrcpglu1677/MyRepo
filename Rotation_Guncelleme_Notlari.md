@@ -100,8 +100,8 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   Sonuç arayüzü Done/Error ile sınırlıdır; sonuç sıra numarası kontrol edilmez.
   Done tek başına fiziksel doğrulama değildir.
 - Alt FB'ler: `Punch_Relocate_SubDragUnload` V4 / `SubDragLoad` V3 rotation
-  destekler (aşağıya bakın). Direct rotation FB (`Punch_SubDraggDirectRotation`)
-  hazırdır. Keep V2 rotation'lı drag punch'ı aynı yönüyle kaydırır (rotation arm ve geçici unload yok). Düşük-Z erişim
+  destekler (aşağıya bakın). Direct rotation FB (`Punch_SubDraggDirectRotation`
+  V2) taslaktır. Keep V2 rotation'lı drag punch'ı aynı yönüyle kaydırır (rotation arm ve geçici unload yok). Düşük-Z erişim
   varsayımı gerçek arm geometrisiyle doğrulanmalıdır. CODESYS derlemesi, PLC
   çevrimi ve makine güvenlik testleri yapılmadı; taslağı makinede kullanmayın.
 
@@ -140,11 +140,27 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
 - Punch arm veya shuttle üzerindeyken Stop/Error sonrası otomatik recovery
   yoktur. CODESYS derlemesi, PLC çevrimi ve makine testi yapılmadı.
 
-## Punch_SubDraggDirectRotation V1 (taslak, makine doğrulaması bekliyor)
+## Punch_SubDraggDirectRotation V2 (taslak, makine doğrulaması bekliyor)
 - Relocate `RotationRequest` ile CMD verir; FB yalnız Done/Error döner, `Rotation*` globallerini okur. WH engine yoktur (drawer'a gidilmez).
 - Drag ve direct dalı: abkanttan al → arm'a kilitle → güvenli konum → arm 180→0 → geri al → abkanta yeni yönde tak → arm 180'e dön (Z > `Z[9]` ve `SH_ArmClear`).
 - Commit: `PFields_Old[,6]`=`RotationTargetProgramZ`, `[,8]`=hedef yön; PunchUsed/OldAssigned/sayaç değişmez.
-- Varsayım: drag dalında arm alma ve abkana takma DX konumu `pDrawerParam7`; direct dalında arm teslim DX=`pDrawerParam8` (onaylandı), arm geri alma DX=`pDrawerParam7`. Doğrulanmadı.
+- Drag arm tesliminden önce DR `pDrawerParam3`'e gider; geri alım
+  DR=`pDrawerParam3`, DX=`pDrawerParam9` ve Z=`Z[11]` ile yapılır.
+  Abkanta sürükleme yalnız Z ile, DR `pDrawerParam3` konumundayken yapılır;
+  ardından DR `pDrawerParam6`'ya gider.
+- Direct arm hizası DX=`pDrawerParam9`; geri alım DR=`pDrawerParam5`,
+  DX=`pDrawerParam9`'dur. Yerleştirme öncesi punch kilit sensörü FALSE
+  beklenir ve unlock valfi pin2 teslimine kadar komutlanır. FALSE kilit
+  sensörü bağımsız unlock konum sensörü değildir; fiziksel doğrulama gerekir.
+  Teslim sırası pin2 içeri,
+  punch lock ve sensör, pin1 içeri olarak düzenlendi.
+- Drag/direct DX safety `DX[3]`; kullanıcının isteğiyle direct arm sonrası
+  `SH_X_DX_TO_POSTROT_REQ` konumu `DX[4]` olarak kalır. Stop R/X/DX/DR/Z/W
+  hareket isteklerini keser. Stop sonrası fiziksel duruş doğrulanmamıştır.
+- `PunchRelocate_SH_SubDr_Rotation` enumuna iki üye eklenmelidir:
+  `Punch_SubDraggDirectRotation_V2_Enum_Ekleri.txt`. Projedeki enum değerleri
+  ile çakışma olmadığı doğrulanmalıdır. Geri alım ve safety'deki eşzamanlı
+  hareketler kullanıcının fiziksel incelemesinden geçmiştir.
 - CODESYS derlemesi, PLC çevrimi ve makine testi yapılmadı.
 
 ## Madde 1 — PunchChanger V15 → V16: DraggUnload rotation kaynağı (KRİTİK)
