@@ -2,6 +2,13 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## Direct load V4
+
+`test_punch_loading_v4.py`, V4 ST dosyasındaki seçili shuttle state'lerini
+çalıştırır: rotationsuz drawer → DX → Z akışı, rotation sonrası arm'dan
+çıkarma ve dört göreli DR hareketinde kesinti sonrası hedefin korunması.
+Bu testler tam PLC çevrimi, CODESYS derlemesi veya makine güvenlik testi değildir.
+
 ## A-B-C senaryosu
 
 Tüm punch'lar drag ve başlangıç yönleri 0 kabul edilir. Sayılar temsili fiziksel

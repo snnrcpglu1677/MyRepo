@@ -1290,9 +1290,9 @@ IF LoadStartCmd THEN
           PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L11_DR_PICK_FROM_WH_WAIT;
 
         PLoad_SH_SubState.PLD_L11_DR_PICK_FROM_WH_WAIT:
-          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+          IF NOT Reset AND (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
-            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L11_DR_PICK_FROM_WH_REQ;
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
@@ -1361,7 +1361,11 @@ IF LoadStartCmd THEN
             END_IF;
           ELSE
             Local_Shuttle_State := Shuttle_States.L_Punch_positioning_progress;
-            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_INIT;
+            SH_Z_MoveRequested := FALSE;
+            SH_Z_Done := FALSE;
+            SH_DR_MoveRequested := FALSE;
+            SH_DR_Done := FALSE;
+            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_Z_DR_TO_PRESS_LOADPOS_REQ;
           END_IF;
 
       ELSE
@@ -1452,9 +1456,9 @@ IF LoadStartCmd THEN
           PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_DR_INSERT_TO_ROT_WAIT;
 
         PLoad_SH_SubState.PLD_L13_DR_INSERT_TO_ROT_WAIT:
-          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+          IF NOT Reset AND (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
-            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_DR_INSERT_TO_ROT_REQ;
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
@@ -1737,9 +1741,9 @@ IF LoadStartCmd THEN
    
         PLoad_SH_SubState.PLD_L16_DR_PICK_FROM_ROTARM_WAIT:		
 		
-          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+          IF NOT Reset AND (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
-            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L16_DR_PICK_FROM_ROTARM_REQ;
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
@@ -1879,9 +1883,9 @@ IF LoadStartCmd THEN
           PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L17_DR_INSERT_TO_PRESS_WAIT;
 
         PLoad_SH_SubState.PLD_L17_DR_INSERT_TO_PRESS_WAIT:
-          IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+          IF NOT Reset AND (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
-            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L17_DR_INSERT_TO_PRESS_REQ;
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
@@ -2057,4 +2061,4 @@ END_IF
 (* Edge memory update                                           *)
 (* ------------------------------------------------------------ *)
 lastStartCmd := LoadStartCmd;
-// Punch_Loading V3
+// Punch_Loading V4

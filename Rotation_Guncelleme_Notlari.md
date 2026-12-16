@@ -149,11 +149,18 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
 - Önceki V2 sürümlerinde arm kilidi komutlanıp punch kilit sensörü bekleniyordu.
 - Kullanıcının gönderdiği `Punch_Loading` V3'te ve `Punch_DraggLoad` V3'te
   pin 2 içeri girdikten sonra punch lock komutlanır ve sensör beklenir.
-- **V3 inceleme uyarısı:** `Punch_Loading` V3 rotationsız yüklemede de
-  L16 başlangıcından arm'dan DR çıkarma adımına gider. Ayrıca L13 arm'a
-  yerleştirme ve L16 arm'dan çıkarma hareketleri kesilip REQ state'ine
-  döndüğünde hedef, anlık DR konumundan yeniden hesaplanır. Bu davranışlar
-  kullanıcıyla doğrulanmadan fiziksel test yapılmamalıdır.
+- `Punch_Loading` V4: rotationsuz punch L11'de drawer kanalından DR ile
+  çıkarılır, L12'de DX[3]'e çekilir ve L16'da doğrudan Z ile abkanta gider.
+  Rotation'lı yol L15 sonrası L16'da arm kanalından DR ile çıkarma ve DX[3]
+  adımlarını korur. Rotation arm başlangıç/home motoru mevcut haliyle ayrı
+  çalışır; rotationsuz punch'ın arm'a gitmemesi, armın hiç hareket
+  etmeyeceği anlamına gelmez.
+- L11, L13, L16 ve L17 göreli DR hareketlerinde duraklama veya soft reset
+  sonrası WAIT state'i ilk hedefi yeniden kullanır. Hedefin başka bir kontrolör
+  tarafından değiştirilmemesi gerekir. Hard abort sonrası otomatik fiziksel
+  toparlanma eklenmedi; yeniden başlatmadan önce konumu operatör doğrulamalıdır.
+- V4 CODESYS derlemesi, tam PLC çevrimi ve makine güvenlik doğrulaması
+  yapılmadı; bu doğrulamalar tamamlanmadan fiziksel test yapılmamalıdır.
 - Yeni L16 enum üyelerinin CODESYS projesindeki tanımları ve CODESYS
   derlemesi bu dosyadan doğrulanamaz.
 
