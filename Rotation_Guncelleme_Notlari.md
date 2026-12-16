@@ -99,13 +99,13 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   Worker, Done öncesi fiziksel sonuca göre `PFields_Old` Z ve yönünü günceller.
   Sonuç arayüzü Done/Error ile sınırlıdır; sonuç sıra numarası kontrol edilmez.
   Done tek başına fiziksel doğrulama değildir.
-- Alt FB'ler: `Punch_Relocate_SubDragUnload` V4 / `SubDragLoad` V2 rotation
+- Alt FB'ler: `Punch_Relocate_SubDragUnload` V4 / `SubDragLoad` V3 rotation
   destekler (aşağıya bakın). Direct rotation FB (`Punch_SubDraggDirectRotation`)
   hazırdır. Keep V2 rotation'lı drag punch'ı aynı yönüyle kaydırır (rotation arm ve geçici unload yok). Düşük-Z erişim
   varsayımı gerçek arm geometrisiyle doğrulanmalıdır. CODESYS derlemesi, PLC
   çevrimi ve makine güvenlik testleri yapılmadı; taslağı makinede kullanmayın.
 
-## Punch_Relocate_SubDragUnload V4 / SubDragLoad V2 (taslak, makine doğrulaması bekliyor)
+## Punch_Relocate_SubDragUnload V4 / SubDragLoad V3 (taslak, makine doğrulaması bekliyor)
 - Unload V4: Pin2 dışarı sensöründen sonra rotation kararından önce
   `SH_DR_DRAG_PRE_REQ` / `SH_DR_DRAG_PRE_WAIT` DR'yi `pDrawerParam3[Drawer]`
   konumuna gönderir. Rotation yoksa doğrudan warehouse beklemeye, varsa arm
@@ -124,15 +124,19 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   unlock → pin2 dışarı). Arm 180'e dönüşü punch drawer konumunda ve Z<Z[8]
   iken başlar. Drawer'a 0 yönünde bırakılır; commit `PFields_Old[,8]`'in
   fiziksel yönle uyuşmasını doğrular. '0' ise mevcut akış korunur.
-- Load V2: `Snapshot[8]` '0' kalır; global `DragLoadTargetRotation` '0'/'1'
+- Load V3: `Snapshot[8]` '0' kalır; global `DragLoadTargetRotation` '0'/'1'
   olmalı. '1' ise drawer'dan alınan punch Z[11]/`pDrawerParam5` konumunda arm'a
-  teslim edilir, DX[4]/DR[8]/Z[8] güvenli konumdan arm döner, geri alım
-  `pDrawerParam3`/`pDrawerParam7` ile yapılır. Arm 180'e dönüşü Z>Z[9] iken
+  teslim edilir, DX[3]/DR[8]/Z[8] güvenli konumdan arm döner, geri alım
+  `pDrawerParam5`/`pDrawerParam9` ile yapılır. Son DX geri çekmesi DX[3]'tür.
+  Stop tüm eksen isteklerini keser; FB aktifken Stop veya Error durumunda DR
+  rampaları DR[13]/DR[14]'e döner. Stop bir emniyet fonksiyonu doğrulaması
+  değildir. Arm 180'e dönüşü Z>Z[9] iken
   başlar. Commit `PFields_Old[,8]`'e fiziksel yönü (`PhysRot`) yazar;
   `RotNeeded` ile döndürme sonucu uyuşmazsa Error.
 - Her iki FB'de yeni SH/ROT state'leri enum dosyalarına eklenmelidir; akış
   sırasına göre düzenlenmiş ve yorumlanmış liste `SubEnumlar_V2.txt`
-  (repo dışı, oturum dosyaları).
+  (repo dışı, oturum dosyaları); bu eski enum yorumlarında V3 Load eksen
+  parametreleri güncel olmayabilir.
 - Punch arm veya shuttle üzerindeyken Stop/Error sonrası otomatik recovery
   yoktur. CODESYS derlemesi, PLC çevrimi ve makine testi yapılmadı.
 

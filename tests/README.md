@@ -2,6 +2,11 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## SubDragLoad V3
+
+Seçili ST state'leri safety ve arm pickup hedefleriyle Stop/Error istek ve
+DR rampa davranışını simüle eder; PLC veya fiziksel duruş testi değildir.
+
 ## SubDragUnload V4
 
 Seçili ST state'leri, Stop'ta isteklerin kesilmesi ve iki dalda sürükleme

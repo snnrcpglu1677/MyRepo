@@ -48,8 +48,16 @@ ClampOn_Timer(IN := Active AND (SH_State = PRelocate_SH_SubDrLoad_SubState.SH_WA
               PT := TO_TIME(TO_INT(Retain_GeneralParameters[3] * 1000)));
 
 IF Stop THEN
+  arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
   IF Active THEN
     arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
+    arAxes[EN_Axes.ATC_DR].AxisAutoAccelerationRamp := Retain_DRParameters[13];
+    arAxes[EN_Axes.ATC_DR].AxisAutoDecelerationRamp := Retain_DRParameters[14];
   END_IF;
   Active := FALSE;
   Done := FALSE;
@@ -569,7 +577,7 @@ IF Active AND NOT Error THEN
         SH_State := PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_SAFE_REQ;
       END_IF;
     PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_SAFE_REQ:
-      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
       arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(Retain_DRParameters[8]);
       arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[8]);
       arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
@@ -597,8 +605,8 @@ IF Active AND NOT Error THEN
       END_IF;
     PRelocate_SH_SubDrLoad_SubState.SH_ROT_TO_PICKUP_REQ:
       arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[11]);
-      arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[Drawer]);
-      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam7[Drawer]);
+      arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam5[Drawer]);
+      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam9[Drawer]);
       arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
       arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
       arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
@@ -716,7 +724,7 @@ IF Active AND NOT Error THEN
         SH_State := PRelocate_SH_SubDrLoad_SubState.SH_DX_TO_SAFE_REQ;
       END_IF;
     PRelocate_SH_SubDrLoad_SubState.SH_DX_TO_SAFE_REQ:
-      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
       arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
       SH_State := PRelocate_SH_SubDrLoad_SubState.SH_DX_TO_SAFE_WAIT;
     PRelocate_SH_SubDrLoad_SubState.SH_DX_TO_SAFE_WAIT:
@@ -767,6 +775,8 @@ IF Error AND Active THEN
   arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
+  arAxes[EN_Axes.ATC_DR].AxisAutoAccelerationRamp := Retain_DRParameters[13];
+  arAxes[EN_Axes.ATC_DR].AxisAutoDecelerationRamp := Retain_DRParameters[14];
 END_IF;
 
-(* Punch_Relocate_SubDragLoad V2: Execute cikisi kaldirildi; DragLoadTargetRotation=1 icin arm teslim, 180->0 dondurme, geri alim ve arm 180 donusu eklendi; commit'te PFields_Old[,8] fiziksel yone yazilir. *)
+(* Punch_Relocate_SubDragLoad V3: Safety, arm pickup ve Stop/Error rampa duzenlemeleri. *)
