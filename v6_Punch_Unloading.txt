@@ -986,14 +986,14 @@ IF UnloadStartCmd THEN
           IF (Fmsc_PLC_IO.Shuttle_Pin1_Inside AND Fmsc_PLC_IO.Shuttle_Pin2_Inside) THEN
             Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
             Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
-            IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - TO_LREAL(Retain_DXParameters[4])) <= WH_Eps THEN
+            IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - TO_LREAL(Retain_DXParameters[3])) <= WH_Eps THEN
               PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U26_Z_DR_DX_TO_PUNCH_PICKPOS_REQ;
             ELSE
               PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U26_DX_TO_SHUTTLE_INSIDE_REQ;
             END_IF;
           END_IF;
         PUnload_SH_SubState.PUNL_U26_DX_TO_SHUTTLE_INSIDE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
@@ -1152,7 +1152,7 @@ IF UnloadStartCmd THEN
 		  ClampOn_Timer.IN := FALSE;
           PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U27_DX_TO_SHUTTLE_INSIDE_REQ;
         PUnload_SH_SubState.PUNL_U27_DX_TO_SHUTTLE_INSIDE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
@@ -1223,7 +1223,7 @@ IF UnloadStartCmd THEN
         PUnload_SH_SubState.PUNL_U28_DX_TO_ROT_ALIGN_REQ:
           IF Retain_ATCUnloadPunchList[Current_PunchIndex,2] <> '' THEN
             tmpInt := STRING_TO_INT(Retain_ATCUnloadPunchList[Current_PunchIndex,2]);
-            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam7[tmpInt]);
+            arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam9[tmpInt]);
             arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
             SH_DX_MoveRequested := TRUE;
             SH_DX_Done := FALSE;
@@ -1286,7 +1286,7 @@ IF UnloadStartCmd THEN
             PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_DX_DR_Z_TO_ROT_SAFE_REQ;
           END_IF;
         PUnload_SH_SubState.PUNL_U28_DX_DR_Z_TO_ROT_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(Retain_DRParameters[8]);
           arAxes[EN_Axes.ATC_Z].TargetPos  := TO_LREAL(Retain_ZParameters[8]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
@@ -1417,7 +1417,7 @@ IF UnloadStartCmd THEN
 		    IF Retain_ATCUnloadPunchList[Current_PunchIndex,2] <> '' THEN
 			    tmpInt := STRING_TO_INT(Retain_ATCUnloadPunchList[Current_PunchIndex,2]);
 	
-			    arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam7[tmpInt]);
+			    arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(pDrawerParam9[tmpInt]);
 			    arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
 			    SH_DX_MoveRequested := TRUE;
 			    SH_DX_Done := FALSE;
