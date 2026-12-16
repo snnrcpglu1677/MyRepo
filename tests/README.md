@@ -2,6 +2,11 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## SubDragUnload V3
+
+Seçili Stop ST kodu, tüm komutlanan eksenlerin hareket isteklerini kesme ve
+mevcut state sıfırlama davranışı için simüle edilir; fiziksel duruş test edilmez.
+
 ## Direct load V4
 
 `test_punch_loading_v4.py`, V4 ST dosyasındaki seçili shuttle state'lerini
