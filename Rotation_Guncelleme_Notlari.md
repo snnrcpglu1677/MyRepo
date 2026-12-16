@@ -99,19 +99,23 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   Worker, Done öncesi fiziksel sonuca göre `PFields_Old` Z ve yönünü günceller.
   Sonuç arayüzü Done/Error ile sınırlıdır; sonuç sıra numarası kontrol edilmez.
   Done tek başına fiziksel doğrulama değildir.
-- Alt FB'ler: `Punch_Relocate_SubDragUnload` V3 / `SubDragLoad` V2 rotation
+- Alt FB'ler: `Punch_Relocate_SubDragUnload` V4 / `SubDragLoad` V2 rotation
   destekler (aşağıya bakın). Direct rotation FB (`Punch_SubDraggDirectRotation`)
   hazırdır. Keep V2 rotation'lı drag punch'ı aynı yönüyle kaydırır (rotation arm ve geçici unload yok). Düşük-Z erişim
   varsayımı gerçek arm geometrisiyle doğrulanmalıdır. CODESYS derlemesi, PLC
   çevrimi ve makine güvenlik testleri yapılmadı; taslağı makinede kullanmayın.
 
-## Punch_Relocate_SubDragUnload V3 / SubDragLoad V2 (taslak, makine doğrulaması bekliyor)
+## Punch_Relocate_SubDragUnload V4 / SubDragLoad V2 (taslak, makine doğrulaması bekliyor)
+- Unload V4: Pin2 dışarı sensöründen sonra rotation kararından önce
+  `SH_DR_DRAG_PRE_REQ` / `SH_DR_DRAG_PRE_WAIT` DR'yi `pDrawerParam3[Drawer]`
+  konumuna gönderir. Rotation yoksa doğrudan warehouse beklemeye, varsa arm
+  Z sürüklemesine geçilir; eski `SH_DR_DRAGPOS_REQ/WAIT` kodu kaldırıldı.
+  Yeni enum üyeleri CODESYS projesinde bulunmalıdır.
 - Unload V3: Stop geldiğinde R, X, DX, DR, Z ve W mutlak hareket istekleri
   FALSE yapılır; mevcut state sıfırlama ve aktifken Z hızını geri alma korunur.
   Komutların kesilmesi fiziksel duruş veya emniyet fonksiyonu doğrulaması değildir.
 - Ortak: `Execute` çıkışı kaldırıldı (yalnız CMD, Stop girişleri; Done, Error
-  çıkışları). V1 `SubDragg…` dosyaları silindi, yerine `v2_…SubDragUnload` /
-  `v2_…SubDragLoad` geldi. Rotation verisi globallerden okunur.
+  çıkışları). Rotation verisi globallerden okunur.
 - Unload V2: `Snapshot[8]` '0' veya '1'. '1' ise abkanttan alınan punch Z ile
   `Retain_ZParameters[11]`'e sürüklenir (DR/DX yerinde), pin2 içeri → arm punch
   kilidi → pin1 içeri → press clamp ON → DX[3]/DR[8]/Z[8] güvenli konum.

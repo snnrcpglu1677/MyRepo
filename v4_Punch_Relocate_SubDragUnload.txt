@@ -531,10 +531,21 @@ IF Active AND NOT Error THEN
     PRelocate_SH_SubDrUnLoad_SubState.SH_WAIT_PIN2_OUTSIDE:
       IF Fmsc_PLC_IO.Shuttle_Pin2_Outside THEN
         Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+        SH_State := PRelocate_SH_SubDrUnLoad_SubState.SH_DR_DRAG_PRE_REQ;
+      END_IF;
+
+    PRelocate_SH_SubDrUnLoad_SubState.SH_DR_DRAG_PRE_REQ:
+      arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[Drawer]);
+      arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+      SH_State := PRelocate_SH_SubDrUnLoad_SubState.SH_DR_DRAG_PRE_WAIT;
+
+    PRelocate_SH_SubDrUnLoad_SubState.SH_DR_DRAG_PRE_WAIT:
+      IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= Eps THEN
+        arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
         IF RotNeeded THEN
           SH_State := PRelocate_SH_SubDrUnLoad_SubState.SH_ROT_Z_TO_ARM_REQ;
         ELSE
-          SH_State := PRelocate_SH_SubDrUnLoad_SubState.SH_DR_DRAGPOS_REQ;
+          SH_State := PRelocate_SH_SubDrUnLoad_SubState.SH_WAIT_WH_READY;
         END_IF;
       END_IF;
 
@@ -659,17 +670,6 @@ IF Active AND NOT Error THEN
         SH_State := PRelocate_SH_SubDrUnLoad_SubState.SH_WAIT_WH_READY;
       END_IF;
 	  
-    PRelocate_SH_SubDrUnLoad_SubState.SH_DR_DRAGPOS_REQ:
-      arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[Drawer]);
-      arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
-      SH_State := PRelocate_SH_SubDrUnLoad_SubState.SH_DR_DRAGPOS_WAIT;
-	  
-    PRelocate_SH_SubDrUnLoad_SubState.SH_DR_DRAGPOS_WAIT:
-      IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= Eps THEN
-        arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
-        SH_State := PRelocate_SH_SubDrUnLoad_SubState.SH_WAIT_WH_READY;
-      END_IF;	  
-	  
     PRelocate_SH_SubDrUnLoad_SubState.SH_WAIT_WH_READY:
       IF WH_State = PRelocate_WH_SubDrUnLoad_SubState.WH_READY THEN
         SH_State := PRelocate_SH_SubDrUnLoad_SubState.SH_Z_TO_WH_DRAGPOS_REQ;
@@ -769,4 +769,4 @@ IF Error AND Active THEN
   arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
 END_IF;
-(* Punch_Relocate_SubDragUnload V3: Stop durumunda tum eksen hareket istekleri kesilir. *)
+(* Punch_Relocate_SubDragUnload V4: Surukleme oncesi DR her iki yolda P3 konumuna alinir. *)
