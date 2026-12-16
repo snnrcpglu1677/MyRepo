@@ -154,8 +154,8 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   sensörü bağımsız unlock konum sensörü değildir; fiziksel doğrulama gerekir.
   Teslim sırası pin2 içeri,
   punch lock ve sensör, pin1 içeri olarak düzenlendi.
-- Drag/direct DX safety `DX[3]`; kullanıcının isteğiyle direct arm sonrası
-  `SH_X_DX_TO_POSTROT_REQ` konumu `DX[4]` olarak kalır. Stop R/X/DX/DR/Z/W
+- Drag/direct DX safety ve direct arm sonrası
+  `SH_X_DX_TO_POSTROT_REQ` konumu `DX[3]`'tür. Stop R/X/DX/DR/Z/W
   hareket isteklerini keser. Stop sonrası fiziksel duruş doğrulanmamıştır.
 - `PunchRelocate_SH_SubDr_Rotation` enumuna iki üye eklenmelidir:
   `Punch_SubDraggDirectRotation_V2_Enum_Ekleri.txt`. Projedeki enum değerleri

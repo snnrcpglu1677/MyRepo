@@ -130,7 +130,7 @@ class RotationTests(unittest.TestCase):
             ("SH_X_TO_SAFE_REQ", "ATC_DX", 30),
             ("SH_X_TO_ARM_PICKUP_REQ", "ATC_DR", 55),
             ("SH_X_DX_TO_ARM_PICKUP_REQ", "ATC_DX", 99),
-            ("SH_X_DX_TO_POSTROT_REQ", "ATC_DX", 40),
+            ("SH_X_DX_TO_POSTROT_REQ", "ATC_DX", 30),
             ("SH_X_DX_TO_SAFE_REQ", "ATC_DX", 30),
         ):
             with self.subTest(state=name):

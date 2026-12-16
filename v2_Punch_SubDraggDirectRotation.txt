@@ -813,7 +813,7 @@ IF Active AND NOT Error THEN
         SH_State := PunchRelocate_SH_SubDr_Rotation.SH_X_DX_TO_POSTROT_REQ;
       END_IF;
     PunchRelocate_SH_SubDr_Rotation.SH_X_DX_TO_POSTROT_REQ:
-      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+      arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
       arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
       SH_State := PunchRelocate_SH_SubDr_Rotation.SH_X_DX_TO_POSTROT_WAIT;
     PunchRelocate_SH_SubDr_Rotation.SH_X_DX_TO_POSTROT_WAIT:
