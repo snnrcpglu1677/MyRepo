@@ -105,6 +105,16 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   değerlerine geri alınır.
 - CODESYS ve fiziksel makine doğrulaması yapılmadı.
 
+## Punch_Loading V7 (taslak)
+- Son direct punch yerleştirilip kaydedildikten sonra `LoadDone` için arm'ın
+  hazır state'inde olması, W actual 180° toleransında ve W hareket isteği
+  FALSE olması ve iki arm kilit sensörü beklenir. Arm dönüş state'i bu
+  koşullar sağlanmadan sıfırlanmaz.
+- Bekleme boyunca punch kaydı ve sayaç yalnız bir kez güncellenir.
+  Ara punch'a geçiş arm'ın dönüşünü beklemez. Başlangıç ve dönüşte mevcut
+  hareket ve Z güvenlik akışı değiştirilmedi.
+- CODESYS ve fiziksel makine doğrulaması yapılmadı; taslağı makinede kullanmayın.
+
 ## Punch_Loading V6 (taslak)
 - Direct load için drawer'daki başlangıç yönü `0` kabul edilir. W 0°,
   arm iki kilit sensörü ve punch kilidi doğrulandığında dahili

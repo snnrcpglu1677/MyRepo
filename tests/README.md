@@ -43,13 +43,15 @@ DR rampa davranışını simüle eder; PLC veya fiziksel duruş testi değildir.
 Seçili ST state'leri, Stop'ta isteklerin kesilmesi ve iki dalda sürükleme
 öncesi DR konumlandırması için simüle edilir; fiziksel hareketler test edilmez.
 
-## Direct load V6
+## Direct load V7
 
-`test_punch_loading_v6.py`, V6 ST dosyasındaki seçili state'leri
+`test_punch_loading_v7.py`, V7 ST dosyasındaki seçili state'leri
 çalıştırır: rotationsuz drawer → DX → Z akışı, rotation sonrası arm'dan
 çıkarma, iki DR yerleştirmesi öncesi punch unlock ve dört göreli DR
 hareketinde kesinti sonrası hedefin korunması. Yönün başlangıcı, rotation
-koşulları, kayıt ve yön uyuşmazlığı hataları da simüle edilir.
+koşulları, kayıt ve yön uyuşmazlığı hataları da simüle edilir. Son punch'ta
+arm 180° ve kilit koşulları beklenirken kayıt/sayaç tekrarlanmaz; ara punch
+geçişi beklemez.
 Bu testler tam PLC çevrimi, CODESYS derlemesi veya makine güvenlik testi değildir.
 
 ## A-B-C senaryosu

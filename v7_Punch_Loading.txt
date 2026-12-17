@@ -74,6 +74,7 @@ VAR RETAIN
   PhysicalRotation         : STRING(1) := '';
   RotationCycleRequested   : BOOL := FALSE;
   RotationRecordError      : BOOL := FALSE;
+  PunchRecordCommitted     : BOOL := FALSE;
 END_VAR
 
 VAR
@@ -169,6 +170,7 @@ IF Abort_Cycle THEN
   PhysicalRotation := '';
   RotationCycleRequested := FALSE;
   RotationRecordError := FALSE;
+  PunchRecordCommitted := FALSE;
 
   arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[1];
 
@@ -372,6 +374,7 @@ IF (Current_PunchIndex <> 0) AND (Current_PunchIndex <> LastInitializedPunch) TH
   RotArm_PunchReleased := FALSE;
   PhysicalRotation := '';
   RotationCycleRequested := FALSE;
+  PunchRecordCommitted := FALSE;
 
   PLoad_WH_SubStates := PLoad_WH_SubState.PLD_L09_INIT;
   PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L10_INIT;
@@ -2003,54 +2006,57 @@ IF LoadStartCmd THEN
           END_IF;
 
         PLoad_SH_SubState.PLD_L17_DONE:
-          tmpInt2 := 0;
-          IF (Current_PunchIndex >= 1) AND (Current_PunchIndex <= 15) THEN
-            IF Retain_LoadPunchList[Current_PunchIndex,12] <> '' THEN
-              tmpInt2 := STRING_TO_INT(Retain_LoadPunchList[Current_PunchIndex,12]);
-            END_IF;
-            IF (tmpInt2 >= 1) AND (tmpInt2 <= 15) THEN
-              IF (Retain_LoadPunchList[Current_PunchIndex,12] <> INT_TO_STRING(tmpInt2)) OR
-                 ((PhysicalRotation <> '0') AND (PhysicalRotation <> '1')) OR
-                 (PhysicalRotation <> Retain_LoadPunchList[Current_PunchIndex,8]) OR
-                 (PhysicalRotation <> PFields[tmpInt2,8]) THEN
+          IF NOT PunchRecordCommitted THEN
+            tmpInt2 := 0;
+            IF (Current_PunchIndex >= 1) AND (Current_PunchIndex <= 15) THEN
+              IF Retain_LoadPunchList[Current_PunchIndex,12] <> '' THEN
+                tmpInt2 := STRING_TO_INT(Retain_LoadPunchList[Current_PunchIndex,12]);
+              END_IF;
+              IF (tmpInt2 >= 1) AND (tmpInt2 <= 15) THEN
+                IF (Retain_LoadPunchList[Current_PunchIndex,12] <> INT_TO_STRING(tmpInt2)) OR
+                   ((PhysicalRotation <> '0') AND (PhysicalRotation <> '1')) OR
+                   (PhysicalRotation <> Retain_LoadPunchList[Current_PunchIndex,8]) OR
+                   (PhysicalRotation <> PFields[tmpInt2,8]) THEN
+                  RotationRecordError := TRUE;
+                END_IF;
+              ELSE
                 RotationRecordError := TRUE;
               END_IF;
             ELSE
               RotationRecordError := TRUE;
             END_IF;
-          ELSE
-            RotationRecordError := TRUE;
+
+            IF RotationRecordError THEN
+              LoadError := TRUE;
+              arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
+              arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
+              arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+              arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+              arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+              arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
+              RETURN;
+            END_IF;
+
+            FOR l := 1 TO 12 DO
+              PFields_Old[tmpInt2, l] := PFields[tmpInt2, l];
+            END_FOR;
+            PFields_Old[tmpInt2,8] := PhysicalRotation;
+
+            IF Retain_ATCLoadPunchList[Current_PunchIndex,2] <> '' THEN
+              PFields_Old[tmpInt2,10] := Retain_ATCLoadPunchList[Current_PunchIndex,2];
+            ELSE
+              PFields_Old[tmpInt2,10] := '';
+            END_IF;
+
+            IF Retain_ATCLoadPunchList[Current_PunchIndex,3] <> '' THEN
+              PFields_Old[tmpInt2,11] := Retain_ATCLoadPunchList[Current_PunchIndex,3];
+            ELSE
+              PFields_Old[tmpInt2,11] := '';
+            END_IF;
+
+            Current_Punch_Count := Current_Punch_Count + 1;
+            PunchRecordCommitted := TRUE;
           END_IF;
-
-          IF RotationRecordError THEN
-            LoadError := TRUE;
-            arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
-            arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
-            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
-            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
-            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
-            arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
-            RETURN;
-          END_IF;
-
-          FOR l := 1 TO 12 DO
-            PFields_Old[tmpInt2, l] := PFields[tmpInt2, l];
-          END_FOR;
-          PFields_Old[tmpInt2,8] := PhysicalRotation;
-
-          IF Retain_ATCLoadPunchList[Current_PunchIndex,2] <> '' THEN
-            PFields_Old[tmpInt2,10] := Retain_ATCLoadPunchList[Current_PunchIndex,2];
-          ELSE
-            PFields_Old[tmpInt2,10] := '';
-          END_IF;
-
-          IF Retain_ATCLoadPunchList[Current_PunchIndex,3] <> '' THEN
-            PFields_Old[tmpInt2,11] := Retain_ATCLoadPunchList[Current_PunchIndex,3];
-          ELSE
-            PFields_Old[tmpInt2,11] := '';
-          END_IF;
-
-          Current_Punch_Count := Current_Punch_Count + 1;
 
           NextDirectPunchIndex := 0;
           FOR i := 1 TO LoadedPunchCount DO
@@ -2061,20 +2067,26 @@ IF LoadStartCmd THEN
           END_FOR;
 
           IF NextDirectPunchIndex = 0 THEN
-            Current_PunchIndex := 0;
-            Current_PunchLoaded := FALSE;
-            LoadDone := TRUE;
-            initiated := FALSE;
-            LoadBusy := FALSE;
-            LastInitializedPunch := 0;
+            IF RotArm_ReadyForLoad AND
+               (Local_RotArm_State = RotationArm_States.L_RotArm_Ready_For_Load) AND
+               (ABS(arAxes[EN_Axes.ATC_W].ActualPos - 180.0) <= WH_Eps) AND
+               NOT arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs AND
+               Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 THEN
+              Current_PunchIndex := 0;
+              Current_PunchLoaded := FALSE;
+              LoadDone := TRUE;
+              initiated := FALSE;
+              LoadBusy := FALSE;
+              LastInitializedPunch := 0;
 
-            Local_WareHouse_State := 0;
-            Local_Shuttle_State := 0;
-            Local_RotArm_State := 0;
+              Local_WareHouse_State := 0;
+              Local_Shuttle_State := 0;
+              Local_RotArm_State := 0;
 
-            PLoad_WH_SubStates := PLoad_WH_SubState.PLD_IDLE;
-            PLoad_SH_SubStates := PLoad_SH_SubState.SH_IDLE;
-            PLoad_RotArm_SubStates := PLoad_RotArm_SubState.ROT_IDLE;
+              PLoad_WH_SubStates := PLoad_WH_SubState.PLD_IDLE;
+              PLoad_SH_SubStates := PLoad_SH_SubState.SH_IDLE;
+              PLoad_RotArm_SubStates := PLoad_RotArm_SubState.ROT_IDLE;
+            END_IF;
 
           ELSE
             Current_PunchIndex := NextDirectPunchIndex;
@@ -2131,4 +2143,4 @@ END_IF
 (* Edge memory update                                           *)
 (* ------------------------------------------------------------ *)
 lastStartCmd := LoadStartCmd;
-// Punch_Loading V6
+// Punch_Loading V7

@@ -1,4 +1,4 @@
-"""Execute selected V6 ST states; this is not PLC or machine validation."""
+"""Execute selected V7 ST states; this is not PLC or machine validation."""
 
 import re
 import unittest
@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from test_v21_rotation_planner import Matrix, compile_st_subset
 
 
-SOURCE = (Path(__file__).resolve().parents[1] / "v6_Punch_Loading.txt").read_text()
+SOURCE = (Path(__file__).resolve().parents[1] / "v7_Punch_Loading.txt").read_text()
 
 
 class Names:
@@ -37,6 +37,7 @@ def fixture(rotation):
                                   AxisTravelRequestAbs=False,
                                   AxisAutoSetVelocity=0.0)
             for name in ("ATC_R", "ATC_X", "ATC_DR", "ATC_DX", "ATC_Z", "ATC_W")}
+    axes["ATC_W"].ActualPos = 180.0
     load = Matrix(15, 12)
     atc = Matrix(15, 5)
     offsets = Matrix(16, 5, 0.0)
@@ -47,7 +48,8 @@ def fixture(rotation):
     target[1, 3], target[1, 8] = "punch", rotation
     return {"arAxes": axes, "EN_Axes": Names(), "PLoad_SH_SubState": Names(),
             "PLoad_WH_SubState": Names(), "PLoad_RotArm_SubState": Names(),
-            "Shuttle_States": Names(), "Reset": False, "WH_Eps": 0.01,
+            "Shuttle_States": Names(), "WareHouse_States": Names(),
+            "RotationArm_States": Names(), "Reset": False, "WH_Eps": 0.01,
             "Retain_DRParameters": [0, 100, 10, 0, 0, 20],
             "Retain_DXParameters": [0, 0, 0, 3],
             "Retain_ZParameters": [0] * 19 + [10],
@@ -55,14 +57,15 @@ def fixture(rotation):
             "PFields": target, "PFields_Old": old,
             "PunchHoleOffset": offsets, "PunchUsed": Matrix(16, 5, False),
             "Current_PunchIndex": 1, "RotArm_ReadyForLoad": True,
+            "Local_RotArm_State": "L_RotArm_Ready_For_Load",
             "PhysicalRotation": "", "RotationCycleRequested": False,
-            "RotationRecordError": False, "LoadedPunchCount": 1,
+            "RotationRecordError": False, "PunchRecordCommitted": False, "LoadedPunchCount": 1,
             "Current_Punch_Count": 0, "LoadError": False, "LoadDone": False,
             "Fmsc_PLC_IO": SimpleNamespace(Rotation_Arm_Punch_Lock_Valve=False,
                                             Rotation_Arm_Punch_Unlock_Valve=False,
                                             Punch_Locked_on_Rotation_Arm=False,
-                                            Rotation_Arm_Locked_CH2=False,
-                                            Rotation_Arm_Locked_CH3=False)}
+                                            Rotation_Arm_Locked_CH2=True,
+                                            Rotation_Arm_Locked_CH3=True)}
 
 
 class DirectLoadingTests(unittest.TestCase):
@@ -167,6 +170,7 @@ class DirectLoadingTests(unittest.TestCase):
         io = env["Fmsc_PLC_IO"]
         io.Rotation_Arm_Locked_CH2 = io.Rotation_Arm_Locked_CH3 = True
         io.Punch_Locked_on_Rotation_Arm = True
+        env["arAxes"]["ATC_W"].ActualPos = 0
         state("ROT_L_INT_WAIT_ARM_LOCKED", env, "PLoad_RotArm_SubState")
         self.assertEqual(env["PhysicalRotation"], "1")
         self.assertTrue(env["RotArm_RotationDone"])
@@ -181,12 +185,122 @@ class DirectLoadingTests(unittest.TestCase):
                     io = env["Fmsc_PLC_IO"]
                     io.Rotation_Arm_Locked_CH2 = io.Rotation_Arm_Locked_CH3 = True
                     io.Punch_Locked_on_Rotation_Arm = True
+                    env["arAxes"]["ATC_W"].ActualPos = 0
                     state("ROT_L_INT_WAIT_ARM_LOCKED", env, "PLoad_RotArm_SubState")
+                    env["arAxes"]["ATC_W"].ActualPos = 180
                 state("PLD_L17_DONE", env)
                 self.assertEqual(env["PFields_Old"][1, 8], rotation)
                 self.assertEqual(env["PFields_Old"][1, 10], "4")
                 self.assertEqual(env["Current_Punch_Count"], 1)
                 self.assertTrue(env["LoadDone"])
+
+    def test_last_punch_commits_once_and_waits_for_confirmed_arm_home(self):
+        for missing in ("ready", "state", "position", "motion", "arm2", "arm3"):
+            with self.subTest(missing=missing):
+                env = fixture("0")
+                state("PLD_L10_DONE", env)
+                env["PLoad_SH_SubStates"] = "PLD_L17_DONE"
+                io = env["Fmsc_PLC_IO"]
+                if missing == "ready":
+                    env["RotArm_ReadyForLoad"] = False
+                elif missing == "state":
+                    env["Local_RotArm_State"] = "L_RotArm_Rotation_Interrupt_Active"
+                elif missing == "position":
+                    env["arAxes"]["ATC_W"].ActualPos = 179.9
+                elif missing == "motion":
+                    env["arAxes"]["ATC_W"].AxisTravelRequestAbs = True
+                elif missing == "arm2":
+                    io.Rotation_Arm_Locked_CH2 = False
+                else:
+                    io.Rotation_Arm_Locked_CH3 = False
+                for _ in range(3):
+                    state("PLD_L17_DONE", env)
+                    self.assertFalse(env["LoadDone"])
+                    self.assertEqual(env["PLoad_SH_SubStates"], "PLD_L17_DONE")
+                    self.assertEqual(env["Current_PunchIndex"], 1)
+                    self.assertEqual(env["Current_Punch_Count"], 1)
+                    self.assertEqual(env["PFields_Old"][1, 8], "0")
+                env["RotArm_ReadyForLoad"] = True
+                env["Local_RotArm_State"] = "L_RotArm_Ready_For_Load"
+                env["arAxes"]["ATC_W"].ActualPos = 180
+                env["arAxes"]["ATC_W"].AxisTravelRequestAbs = False
+                io.Rotation_Arm_Locked_CH2 = io.Rotation_Arm_Locked_CH3 = True
+                state("PLD_L17_DONE", env)
+                self.assertTrue(env["LoadDone"])
+                self.assertEqual(env["Current_Punch_Count"], 1)
+                self.assertEqual(env["Current_PunchIndex"], 0)
+                self.assertEqual(env["Local_RotArm_State"], 0)
+
+    def test_next_punch_does_not_wait_for_arm_home(self):
+        env = fixture("0")
+        state("PLD_L10_DONE", env)
+        env["LoadedPunchCount"] = 2
+        env["Retain_LoadPunchList"][2, 2] = "0"
+        env["RotArm_ReadyForLoad"] = False
+        env["Local_RotArm_State"] = "L_RotArm_Rotation_Interrupt_Active"
+        state("PLD_L17_DONE", env)
+        self.assertEqual(env["Current_PunchIndex"], 2)
+        self.assertEqual(env["Current_Punch_Count"], 1)
+        self.assertFalse(env["LoadDone"])
+        self.assertEqual(env["Local_RotArm_State"], "L_RotArm_Rotation_Interrupt_Active")
+
+    def test_next_punch_resets_record_latch_before_final_wait(self):
+        env = fixture("0")
+        state("PLD_L10_DONE", env)
+        env["LoadedPunchCount"] = 2
+        env["Retain_LoadPunchList"][2, 2] = "0"
+        env["Retain_LoadPunchList"][2, 8] = "0"
+        env["Retain_LoadPunchList"][2, 12] = "2"
+        env["Retain_ATCLoadPunchList"][2, 2] = "4"
+        env["Retain_ATCLoadPunchList"][2, 3] = "2"
+        env["PFields"][2, 8] = "0"
+        env["RotArm_ReadyForLoad"] = False
+        state("PLD_L17_DONE", env)
+        self.assertTrue(env["PunchRecordCommitted"])
+        fragment = "IF (Current_PunchIndex <> 0) AND" + SOURCE.split(
+            "IF (Current_PunchIndex <> 0) AND", 1)[1].split(
+                "(* ============================================================ *)", 1)[0]
+        fragment = re.sub(r"\bEND_IF\s*$", "END_IF;", fragment)
+        scope = {}
+        exec(compile_st_subset(fragment), scope)
+        env.update(scope["preflight"](env))
+        self.assertFalse(env["PunchRecordCommitted"])
+        state("PLD_L10_DONE", env)
+        state("PLD_L17_DONE", env)
+        self.assertEqual(env["Current_Punch_Count"], 2)
+        self.assertEqual(env["PFields_Old"][2, 8], "0")
+        self.assertFalse(env["LoadDone"])
+        env["RotArm_ReadyForLoad"] = True
+        state("PLD_L17_DONE", env)
+        self.assertTrue(env["LoadDone"])
+        self.assertEqual(env["Current_Punch_Count"], 2)
+
+    def test_last_punch_waits_through_arm_return_and_lock(self):
+        env = fixture("1")
+        state("PLD_L10_DONE", env)
+        env["PhysicalRotation"] = "1"
+        env["RotArm_ReadyForLoad"] = False
+        env["Local_RotArm_State"] = "L_RotArm_Rotation_Interrupt_Active"
+        env["PLoad_SH_SubStates"] = "PLD_L17_DONE"
+        w = env["arAxes"]["ATC_W"]
+        w.TargetPos, w.ActualPos, w.AxisTravelRequestAbs = 180, 90, True
+        io = env["Fmsc_PLC_IO"]
+        io.Rotation_Arm_Locked_CH2 = io.Rotation_Arm_Locked_CH3 = False
+        state("PLD_L17_DONE", env)
+        state("ROT_L_INT_RETURN_W_TO_180_WAIT", env, "PLoad_RotArm_SubState")
+        self.assertFalse(env["LoadDone"])
+        w.ActualPos = 180
+        state("ROT_L_INT_RETURN_W_TO_180_WAIT", env, "PLoad_RotArm_SubState")
+        state(env["PLoad_RotArm_SubStates"], env, "PLoad_RotArm_SubState")
+        state(env["PLoad_RotArm_SubStates"], env, "PLoad_RotArm_SubState")
+        state("PLD_L17_DONE", env)
+        self.assertFalse(env["LoadDone"])
+        io.Rotation_Arm_Locked_CH2 = io.Rotation_Arm_Locked_CH3 = True
+        state(env["PLoad_RotArm_SubStates"], env, "PLoad_RotArm_SubState")
+        state(env["PLoad_RotArm_SubStates"], env, "PLoad_RotArm_SubState")
+        state("PLD_L17_DONE", env)
+        self.assertTrue(env["LoadDone"])
+        self.assertEqual(env["Current_Punch_Count"], 1)
 
     def test_commit_rejects_mismatch_and_invalid_rows_without_advancing(self):
         for case in ("missing_rotation", "changed_target", "changed_list", "empty",
