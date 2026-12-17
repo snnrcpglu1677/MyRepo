@@ -2,6 +2,11 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## Direct unload V7
+
+Seçili shuttle state'leri clamp OFF sensörleri, arm teslim sırası ve
+rotation pickup hedefleri için simüle edilir; PLC veya makine testi değildir.
+
 ## Punch Keeping V11
 
 Seçili ST state'leri DX safety, pick-place DR mesafeleri ve kesintide aktif

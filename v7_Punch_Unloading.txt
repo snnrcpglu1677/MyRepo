@@ -1,5 +1,5 @@
 FUNCTION_BLOCK Punch_Unloading
-(* V6 development draft: rotation sequence and recovery are not validated.
+(* V7 development draft: rotation sequence and recovery are not validated.
    Do not use on the machine. *)
 
 VAR_INPUT
@@ -1091,7 +1091,8 @@ IF UnloadStartCmd THEN
           Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
 		  Fmsc_PLC_IO.Press_Lower_ClampOn:= FALSE;
 		  ClampOff_Timer.IN := TRUE;
-		  IF ClampOff_Timer.Q THEN
+		  IF ClampOff_Timer.Q AND NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND
+		     NOT Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
          	 PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U26_PRESS_CLAMP_OFF_DONE;
 		  END_IF;
         PUnload_SH_SubState.PUNL_U26_PRESS_CLAMP_OFF_DONE:
@@ -1243,12 +1244,16 @@ IF UnloadStartCmd THEN
             PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_DR_INSERT_TO_ROT_REQ;
           END_IF;
         PUnload_SH_SubState.PUNL_U28_DR_INSERT_TO_ROT_REQ:
-          arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
-          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[5]);
-          arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
-          SH_DR_MoveRequested := TRUE;
-          SH_DR_Done := FALSE;
-          PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_DR_INSERT_TO_ROT_WAIT;
+          Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := FALSE;
+          Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := TRUE;
+          IF NOT Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
+            arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
+            arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[5]);
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+            SH_DR_MoveRequested := TRUE;
+            SH_DR_Done := FALSE;
+            PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_DR_INSERT_TO_ROT_WAIT;
+          END_IF;
         PUnload_SH_SubState.PUNL_U28_DR_INSERT_TO_ROT_WAIT:
           IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
@@ -1259,13 +1264,11 @@ IF UnloadStartCmd THEN
             arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[1];
             SH_DR_MoveRequested := FALSE;
             SH_DR_Done := TRUE;
-            Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := TRUE;
-		    Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := FALSE;
-            PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_WAIT_ROT_PUNCH_LOCKED;
+            PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_PIN2_INSIDE_CMD;
           END_IF;
         PUnload_SH_SubState.PUNL_U28_WAIT_ROT_PUNCH_LOCKED:
           IF Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm OR Punch_Lock_Sim THEN
-            PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_PIN2_INSIDE_CMD;
+            PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_PIN1_INSIDE_CMD;
           END_IF;
         PUnload_SH_SubState.PUNL_U28_PIN2_INSIDE_CMD:
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := TRUE;
@@ -1274,7 +1277,9 @@ IF UnloadStartCmd THEN
         PUnload_SH_SubState.PUNL_U28_WAIT_PIN2_INSIDE:
           IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
             Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
-            PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_PIN1_INSIDE_CMD;
+            Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := TRUE;
+            Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := FALSE;
+            PUnload_SH_SubStates := PUnload_SH_SubState.PUNL_U28_WAIT_ROT_PUNCH_LOCKED;
           END_IF;
         PUnload_SH_SubState.PUNL_U28_PIN1_INSIDE_CMD:
           Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := TRUE;
@@ -1371,7 +1376,7 @@ IF UnloadStartCmd THEN
 			    tmpInt := STRING_TO_INT(Retain_ATCUnloadPunchList[Current_PunchIndex,2]);
 	
 			    arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[11]);
-			    arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam3[tmpInt]);
+			    arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam5[tmpInt]);
 	
 			    arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
 			    arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
@@ -1496,7 +1501,7 @@ IF UnloadStartCmd THEN
 		    IF Retain_ATCUnloadPunchList[Current_PunchIndex,2] <> '' THEN
 			    tmpInt := STRING_TO_INT(Retain_ATCUnloadPunchList[Current_PunchIndex,2]);
 	
-			    arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]); 
+			    arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
 			    arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
 			    SH_DX_MoveRequested := TRUE;
 			    SH_DX_Done := FALSE;

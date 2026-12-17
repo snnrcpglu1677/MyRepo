@@ -48,6 +48,18 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   doğrulanmalıdır. Diğer güvenlik kontrolleri de henüz tamamlanmadı. CODESYS
   ve makine doğrulaması yapılmadı; makinede kullanmayın.
 
+## Punch_Unloading V7 (taslak)
+- Arm'a DR yerleştirmesinden önce punch unlock komutlanır ve kilit sensörü
+  FALSE beklenir. Yerleştirme sonrası pin2 içeri, punch lock, pin1 içeri sırası
+  uygulanır; mevcut `Punch_Lock_Sim` bypass'ı korunur.
+- Arm'dan alımda DR `pDrawerParam5`, dönüş sonrası DX safety `DX[3]` kullanılır.
+  Rotation safety için DR[8] korunur.
+- Clamp OFF için süreye ek olarak üst ve alt clamp sensörleri FALSE beklenir.
+  Pres'ten çıkarma sonrası clamp ON sırasında taşınan punch'ı tutmak için
+  pin2 dışarıda kalır.
+- Son çekmece kayıt/sayaç güncellemesi ve kesinti/toparlanma davranışı
+  değiştirilmedi. CODESYS ve fiziksel makine doğrulaması yapılmadı.
+
 ## Punch_DraggUnload V7 (CODESYS'e aktarıldı, makine doğrulaması bekliyor)
 - Kullanıcının paylaştığı güncel V6 temel alındı. Rotation gereken punch,
   U28'de Z ile `[11]` orta konumuna sürüklenir; sırasıyla pin2 içeri,
