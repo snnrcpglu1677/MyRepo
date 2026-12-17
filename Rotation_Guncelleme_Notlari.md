@@ -225,5 +225,5 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
 ## Punch_Relocate V22 (taslak)
 - Direct shuttle: DX safety `DX[3]`; direct çıkarma/yerleştirme `DR[5]`; DR hızı `DR[2]` sonrası `DR[1]`'e döner.
 - Yalnız üst clamp kullanılır; yerleştirmede sıra: DR ekleme, pin2 içeri, clamp ON, pin1 içeri.
-- Stop/Abort eksen istek kesme bu sürümde eklenmedi. Son punch sonrası DX safety sonraki FB başında yapılır.
+- Stop/Abort/Reset: aktifken DX/DR/Z `AxisTravelRequestAbs` FALSE yapılır (pasifken ortak istekler korunur; fiziksel durdurma PLC'ye aittir). Son punch sonrası DX safety sonraki FB başında yapılır.
 - CODESYS ve makine doğrulaması yapılmadı.

@@ -2,7 +2,8 @@
    Rotation ve drag worker entegrasyonu, CODESYS ve makine guvenligi
    henuz dogrulanmamistir; drag worker'lar Unload V4/Load V3/Keep V3, rotation worker Punch_SubDraggDirectRotation V2'dir.
    V22: DX safety DX[3], direct cikarma/yerlestirme DR[5], DR hizi DR[2] sonrasi DR[1],
-   clamp ON pin2 iceri alindiktan sonra.
+   clamp ON pin2 iceri alindiktan sonra,
+   Stop/Abort/Reset aktifken DX/DR/Z AxisTravelRequestAbs FALSE.
    PLC entegrasyonu, CODESYS derlemesi ve cevrim suresi dogrulanmamistir. *)
 (* Islem protokolu:
    - DragUnloadRequest / DragLoadRequest / DragKeepRequest Done veya Error gelene kadar TRUE'dur.
@@ -339,6 +340,13 @@ ZOffset := REAL_TO_LREAL(Retain_ZParameters[19]);
 (* ------------------------------------------------------------ *)
 IF Abort_Cycle OR General_Stop OR
    (PlanCycleActive AND (NOT PlanRuntimeActive)) THEN
+  (* Pasifken ortak eksen isteklerine dokunulmaz *)
+  IF initiated OR PlanCycleActive OR PlanRuntimeActive THEN
+    arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+    arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+    arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+  END_IF;
+
   IF PlanCycleActive AND (NOT General_Stop) THEN
     General_Stop := TRUE;
   END_IF;
@@ -402,6 +410,11 @@ END_IF;
 (* SOFT RESET *)
 (* ------------------------------------------------------------ *)
 IF Reset THEN
+  IF initiated OR PlanCycleActive OR PlanRuntimeActive THEN
+    arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+    arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+    arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+  END_IF;
   RelocateStartAck := FALSE;
   SH_DX_MoveRequested := FALSE;
   SH_DX_Done := FALSE;
