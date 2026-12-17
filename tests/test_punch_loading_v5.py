@@ -1,4 +1,4 @@
-"""Execute selected V4 ST states; this is not PLC or machine validation."""
+"""Execute selected V5 ST states; this is not PLC or machine validation."""
 
 import re
 import unittest
@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from test_v21_rotation_planner import Matrix, compile_st_subset
 
 
-SOURCE = (Path(__file__).resolve().parents[1] / "v4_Punch_Loading.txt").read_text()
+SOURCE = (Path(__file__).resolve().parents[1] / "v5_Punch_Loading.txt").read_text()
 
 
 class Names:
@@ -49,10 +49,36 @@ def fixture(rotation):
             "Retain_ZParameters": [0] * 19 + [10],
             "Retain_LoadPunchList": load, "Retain_ATCLoadPunchList": atc,
             "PunchHoleOffset": offsets, "PunchUsed": Matrix(16, 5, False),
-            "Current_PunchIndex": 1, "RotArm_ReadyForLoad": True}
+            "Current_PunchIndex": 1, "RotArm_ReadyForLoad": True,
+            "Fmsc_PLC_IO": SimpleNamespace(Rotation_Arm_Punch_Lock_Valve=False,
+                                            Rotation_Arm_Punch_Unlock_Valve=False,
+                                            Punch_Locked_on_Rotation_Arm=False)}
 
 
 class DirectLoadingTests(unittest.TestCase):
+    def test_insert_requests_wait_for_arm_punch_unlock(self):
+        for prefix in ("PLD_L13_DR_INSERT_TO_ROT", "PLD_L17_DR_INSERT_TO_PRESS"):
+            with self.subTest(prefix=prefix):
+                env = fixture("1")
+                env["ClampOff_Timer"] = SimpleNamespace(IN_=True)
+                env["PLoad_SH_SubStates"] = prefix + "_REQ"
+                io = env["Fmsc_PLC_IO"]
+                io.Rotation_Arm_Punch_Lock_Valve = True
+                io.Punch_Locked_on_Rotation_Arm = True
+                dr = env["arAxes"]["ATC_DR"]
+                dr.ActualPos, dr.TargetPos = 100, 33
+                state(prefix + "_REQ", env)
+                self.assertFalse(io.Rotation_Arm_Punch_Lock_Valve)
+                self.assertTrue(io.Rotation_Arm_Punch_Unlock_Valve)
+                self.assertFalse(dr.AxisTravelRequestAbs)
+                self.assertEqual(dr.TargetPos, 33)
+                self.assertEqual(env["PLoad_SH_SubStates"], prefix + "_REQ")
+                io.Punch_Locked_on_Rotation_Arm = False
+                state(prefix + "_REQ", env)
+                self.assertTrue(dr.AxisTravelRequestAbs)
+                self.assertEqual(dr.TargetPos, 120)
+                self.assertEqual(env["PLoad_SH_SubStates"], prefix + "_WAIT")
+
     def test_unrotated_punch_exits_drawer_then_dx_then_z(self):
         env = fixture("0")
         dr, dx, z = (env["arAxes"][name] for name in ("ATC_DR", "ATC_DX", "ATC_Z"))

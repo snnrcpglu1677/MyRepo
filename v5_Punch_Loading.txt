@@ -1447,13 +1447,17 @@ IF LoadStartCmd THEN
           END_IF;
 
         PLoad_SH_SubState.PLD_L13_DR_INSERT_TO_ROT_REQ:
-          arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
-          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[5]);
-          arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
-          SH_DR_MoveRequested := TRUE;
-          SH_DR_Done := FALSE;
+          Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := FALSE;
+          Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := TRUE;
+          IF NOT Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
+            arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
+            arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[5]);
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+            SH_DR_MoveRequested := TRUE;
+            SH_DR_Done := FALSE;
 
-          PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_DR_INSERT_TO_ROT_WAIT;
+            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L13_DR_INSERT_TO_ROT_WAIT;
+          END_IF;
 
         PLoad_SH_SubState.PLD_L13_DR_INSERT_TO_ROT_WAIT:
           IF NOT Reset AND (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
@@ -1874,13 +1878,17 @@ IF LoadStartCmd THEN
           END_IF
         PLoad_SH_SubState.PLD_L17_DR_INSERT_TO_PRESS_REQ:
           ClampOff_Timer.IN:=FALSE;
-          arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
-          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[5]);
-          arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
-          SH_DR_MoveRequested := TRUE;
-          SH_DR_Done := FALSE;
+          Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := FALSE;
+          Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := TRUE;
+          IF NOT Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
+            arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
+            arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[5]);
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+            SH_DR_MoveRequested := TRUE;
+            SH_DR_Done := FALSE;
 
-          PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L17_DR_INSERT_TO_PRESS_WAIT;
+            PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L17_DR_INSERT_TO_PRESS_WAIT;
+          END_IF;
 
         PLoad_SH_SubState.PLD_L17_DR_INSERT_TO_PRESS_WAIT:
           IF NOT Reset AND (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
@@ -2061,4 +2069,4 @@ END_IF
 (* Edge memory update                                           *)
 (* ------------------------------------------------------------ *)
 lastStartCmd := LoadStartCmd;
-// Punch_Loading V4
+// Punch_Loading V5

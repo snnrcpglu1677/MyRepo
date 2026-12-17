@@ -105,6 +105,12 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   değerlerine geri alınır.
 - CODESYS ve fiziksel makine doğrulaması yapılmadı.
 
+## Punch_Loading V5 (taslak)
+- L13 arm'a DR yerleştirmesi ve L17 pres clamp OFF sonrası DR yerleştirmesi
+  öncesinde arm punch unlock komutlanır ve punch lock sensörü FALSE beklenir.
+- Arm dönüşü, fiziksel yön kaydı ve clamp OFF sensör davranışı değiştirilmedi.
+  CODESYS ve fiziksel makine doğrulaması yapılmadı.
+
 ## Donanım kuralı
 - Punch'ın arm'a kilitlenmesi: `Rotation_Arm_Punch_Lock_Valve` / `Rotation_Arm_Punch_Unlock_Valve`, sensör `Punch_Locked_on_Rotation_Arm`.
 - Arm 0°/180° kılavuz pimleri ve arm kilidi: `Rotation_Arm_Locking_Valve` / `Rotation_Arm_Unlocking_Valve`.
