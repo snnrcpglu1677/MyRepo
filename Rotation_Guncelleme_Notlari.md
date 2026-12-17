@@ -105,6 +105,19 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   değerlerine geri alınır.
 - CODESYS ve fiziksel makine doğrulaması yapılmadı.
 
+## Punch_Loading V6 (taslak)
+- Direct load için drawer'daki başlangıç yönü `0` kabul edilir. W 0°,
+  arm iki kilit sensörü ve punch kilidi doğrulandığında dahili
+  `PhysicalRotation` `1` olur; bu değer bağımsız yön sensörü değildir.
+- Başlangıçta direct satırın yönü, hedef satır kimliği ve hedef yönü kontrol
+  edilir. L17 sonunda takip edilen yön ile load listesi ve `PFields` hedefi
+  uyuşursa `PFields_Old[,8]` takip edilen yönle kaydedilir.
+- Son kontrolde uyuşmazlık veya geçersiz satır hata kilitler, eksen istekleri
+  kesilir; kilit hard abort ile temizlenir. Kesinti/abort sonrası punch'ın
+  fiziksel yeri ve yönü otomatik toparlanmaz; yeniden başlatmadan önce
+  operatörce doğrulanmalıdır. Arm 180° hazır bekleme davranışı değiştirilmedi.
+- CODESYS ve fiziksel makine doğrulaması yapılmadı; taslağı makinede kullanmayın.
+
 ## Punch_Loading V5 (taslak)
 - L13 arm'a DR yerleştirmesi ve L17 pres clamp OFF sonrası DR yerleştirmesi
   öncesinde arm punch unlock komutlanır ve punch lock sensörü FALSE beklenir.
