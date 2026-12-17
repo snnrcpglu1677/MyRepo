@@ -221,3 +221,9 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
 
 ## Madde 5 — Dokümantasyon
 - `v1_Project_Context.md` rotation yaşam döngüsü bilgisi ile güncellenecek.
+
+## Punch_Relocate V22 (taslak)
+- Direct shuttle: DX safety `DX[3]`; direct çıkarma/yerleştirme `DR[5]`; DR hızı `DR[2]` sonrası `DR[1]`'e döner.
+- Yalnız üst clamp kullanılır; yerleştirmede sıra: DR ekleme, pin2 içeri, clamp ON, pin1 içeri.
+- Stop/Abort eksen istek kesme bu sürümde eklenmedi. Son punch sonrası DX safety sonraki FB başında yapılır.
+- CODESYS ve makine doğrulaması yapılmadı.

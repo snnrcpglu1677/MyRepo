@@ -155,7 +155,7 @@ def fixture(tools, stored, lower=0, upper=1000):
     return env
 
 
-SOURCE = (Path(__file__).resolve().parents[1] / "v21_Punch_Relocate.txt").read_text()
+SOURCE = (Path(__file__).resolve().parents[1] / "v22_Punch_Relocate.txt").read_text()
 fragment = SOURCE.split("(* V20 physical operation planning. *)", 1)[1]
 fragment = fragment.split("      IF NOT VValid THEN\n        PlanValid := FALSE", 1)[0]
 fragment = re.sub(r"\(\*.*?\*\)", "", fragment, flags=re.S)

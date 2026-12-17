@@ -1,6 +1,8 @@
-(* Punch_Relocate V21 GELISTIRME SURUMU: MAKINEDE KULLANMAYIN.
+(* Punch_Relocate V22 GELISTIRME SURUMU: MAKINEDE KULLANMAYIN.
    Rotation ve drag worker entegrasyonu, CODESYS ve makine guvenligi
-   henuz dogrulanmamistir; drag worker'lar V2, rotation worker Punch_SubDraggDirectRotation V1'dir.
+   henuz dogrulanmamistir; drag worker'lar Unload V4/Load V3/Keep V3, rotation worker Punch_SubDraggDirectRotation V2'dir.
+   V22: DX safety DX[3], direct cikarma/yerlestirme DR[5], DR hizi DR[2] sonrasi DR[1],
+   clamp ON pin2 iceri alindiktan sonra.
    PLC entegrasyonu, CODESYS derlemesi ve cevrim suresi dogrulanmamistir. *)
 (* Islem protokolu:
    - DragUnloadRequest / DragLoadRequest / DragKeepRequest Done veya Error gelene kadar TRUE'dur.
@@ -2410,7 +2412,7 @@ IF initiated AND (PlanStage = 20) THEN
           END_IF;
 
         PunchRelocate_SH_SubState.PRSH_DX_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
@@ -2527,7 +2529,7 @@ IF initiated AND (PlanStage = 20) THEN
 
         PunchRelocate_SH_SubState.PRSH_DR_WITHDRAW_SLOW_REQ:
           arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
-          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos - TO_LREAL(Retain_DRParameters[4]);
+          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos - TO_LREAL(Retain_DRParameters[5]);
           arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           SH_DR_MoveRequested := TRUE;
           SH_DR_Done := FALSE;
@@ -2538,11 +2540,12 @@ IF initiated AND (PlanStage = 20) THEN
             arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
             SH_DR_MoveRequested := FALSE;
             SH_DR_Done := TRUE;
+            arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[1];
             PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_REQ;
           END_IF;
 
 		  PunchRelocate_SH_SubState.PRSH_DX_RELOCATE_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
@@ -2603,7 +2606,7 @@ IF initiated AND (PlanStage = 20) THEN
 
         PunchRelocate_SH_SubState.PRSH_DR_INSERT_SLOW_REQ:
           arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[2];
-          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[4]);
+          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[5]);
           arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           SH_DR_MoveRequested := TRUE;
           SH_DR_Done := FALSE;
@@ -2614,7 +2617,8 @@ IF initiated AND (PlanStage = 20) THEN
             arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
             SH_DR_MoveRequested := FALSE;
             SH_DR_Done := TRUE;
-            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_CLAMP_ON_CMD;
+            arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[1];
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_IN_CMD;
           END_IF;
 
         PunchRelocate_SH_SubState.PRSH_CLAMP_ON_CMD:
@@ -2623,7 +2627,7 @@ IF initiated AND (PlanStage = 20) THEN
 
         PunchRelocate_SH_SubState.PRSH_CLAMP_ON_WAIT:
           IF Fmsc_PLC_IO.Press_Upper_Clamp_Ok THEN
-            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN2_IN_CMD;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN1_IN_CMD;
           END_IF;
 
         PunchRelocate_SH_SubState.PRSH_PIN2_IN_CMD:
@@ -2634,7 +2638,7 @@ IF initiated AND (PlanStage = 20) THEN
         PunchRelocate_SH_SubState.PRSH_PIN2_IN_WAIT:
           IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
             Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
-            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_PIN1_IN_CMD;
+            PRelocate_SH_SubStates := PunchRelocate_SH_SubState.PRSH_CLAMP_ON_CMD;
           END_IF;
 
         PunchRelocate_SH_SubState.PRSH_PIN1_IN_CMD:
