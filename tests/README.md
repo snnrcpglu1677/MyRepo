@@ -2,6 +2,12 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## Punch Keeping V11
+
+Seçili ST state'leri DX safety, pick-place DR mesafeleri ve kesintide aktif
+eksen isteklerinin kesilip idle'a geçilmesi için simüle edilir. PLC veya
+fiziksel makine testi değildir.
+
 ## SubDraggKeep V3
 
 Seçili ST state'leri DX safety hedefi ve Stop'ta bu FB'nin kullandığı eksen

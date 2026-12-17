@@ -84,6 +84,21 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
 - Punch'ın arm'a kilitlenmesi: `Rotation_Arm_Punch_Lock_Valve` / `Rotation_Arm_Punch_Unlock_Valve`, sensör `Punch_Locked_on_Rotation_Arm`.
 - Arm 0°/180° kılavuz pimleri ve arm kilidi: `Rotation_Arm_Locking_Valve` / `Rotation_Arm_Unlocking_Valve`.
 
+## Punch_Keeping V11 (taslak)
+- Altı DX safety hedefi DX[3]; pick-place DR geri çekme ve yerleştirme
+  mesafeleri DR[5]. Buffer hareketlerinin DR[4] mesafeleri değiştirilmedi.
+- Reset, Abort_Cycle ve aktif işlemde otomatik çalışmanın kesilmesi DX/DR/Z
+  isteklerini keser, işlemi iptal eder ve FB'yi idle'a alır. Aktif olmayan FB,
+  başka worker'ların ortak eksen isteklerini kesmez.
+- Otomatik devam yoktur: yeniden başlatma için otomatik çalışma izni ve yeni
+  KeepStartCmd yükselen kenarı gerekir. State Machine'de Keep start komutu
+  yüksek kalabildiğinden, yeniden tetiklemeden önce komutun düşürülmesi ve
+  işin güncel verilerle yeniden planlanması gerekir. Fiziksel punch konumu ve
+  PFields_Old/listelerinin uyumu operatörce doğrulanmalıdır; FB bunu algılamaz.
+- İsteklerin kesilmesi fiziksel veya güvenli duruş garantisi değildir.
+  Kesinti anında değiştirilmiş Z/DR hızları otomatik geri alınmaz.
+  CODESYS ve makine doğrulaması yapılmadı; taslağı makinede kullanmayın.
+
 ## Punch_Relocate V21 planlayıcı taslağı
 - Keep için `PFields_Old[,8]` fiziksel, yeni keep listesinin 8. sütunu hedef
   yöndür; yalnız `0`/`1` geçerlidir. Aynı yönde sırf rotation yapılmaz.

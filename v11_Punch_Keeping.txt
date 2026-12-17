@@ -2,14 +2,14 @@ FUNCTION_BLOCK Punch_Keeping
 
 VAR_INPUT
   KeepStartCmd      : BOOL;   (* State_Machine'den gelen başlat komutu *)
-  Reset             : BOOL;   (* SOFT reset: state/substate resetlemez, sadece requestleri keser *)
+  Reset             : BOOL;   (* Aktif islemi iptal eder ve idle durumuna alir *)
   Abort_Cycle       : BOOL;   (* HARD abort: tüm FB içi state/substate/flagleri resetler *)
   Automatic_Page    : BOOL;   (* TRUE: otomatik sayfa aktif, FALSE: otomatik dışı -> pause zorunlu *)
 END_VAR
 
 VAR_IN_OUT
   General_Stop      : BOOL;
-  General_Start     : BOOL;   (* Enable/pause: FALSE iken pause, TRUE iken devam *)
+  General_Start     : BOOL;   (* FALSE iken aktif islem iptal edilir *)
 END_VAR
 
 VAR_OUTPUT
@@ -173,9 +173,14 @@ ClampOff_Timer(PT := TO_TIME(TO_INT(Retain_GeneralParameters[4] * 1000)));
 
 
 (* ------------------------------------------------------------ *)
-(* HARD ABORT *)
+(* INTERRUPT: active requests are cleared before resetting the FB. *)
 (* ------------------------------------------------------------ *)
-IF Abort_Cycle THEN
+IF Abort_Cycle OR Reset OR (initiated AND NOT AutoRunEnable) THEN
+  IF initiated THEN
+    arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+    arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+    arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+  END_IF;
   ClampOff_Timer.IN := FALSE;
   KeepStartAck := FALSE;
   KeepBusy := FALSE;
@@ -256,27 +261,15 @@ IF Abort_Cycle THEN
     ObstacleStart[i] := 0.0;
     ObstacleEnd[i] := 0.0;
   END_FOR;
-END_IF;
-
-
-(* ------------------------------------------------------------ *)
-(* SOFT RESET *)
-(* ------------------------------------------------------------ *)
-IF Reset THEN
-  KeepStartAck := FALSE;
-  SH_DX_MoveRequested := FALSE;
-  SH_DX_Done := FALSE;
-  SH_DR_MoveRequested := FALSE;
-  SH_DR_Done := FALSE;
-  SH_Z_MoveRequested := FALSE;
-  SH_Z_Done := FALSE;
+  lastStartCmd := KeepStartCmd;
+  RETURN;
 END_IF;
 
 
 (* ------------------------------------------------------------ *)
 (* START *)
 (* ------------------------------------------------------------ *)
-IF risingStart AND (NOT initiated) THEN
+IF risingStart AND (NOT initiated) AND AutoRunEnable THEN
   ClampOff_Timer.IN := FALSE;
   KeepStartAck := TRUE;
   KeepBusy := TRUE;
@@ -354,15 +347,6 @@ IF risingStart AND (NOT initiated) THEN
 
   Local_Shuttle_State := Shuttle_States.S_KEEP_ANALYZE_NEXT_PUNCH;
   PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_ANALYZE_INIT;
-END_IF;
-
-
-(* ------------------------------------------------------------ *)
-(* PAUSE behaviour *)
-(* ------------------------------------------------------------ *)
-IF initiated AND (NOT AutoRunEnable) THEN
-  lastStartCmd := KeepStartCmd;
-  RETURN;
 END_IF;
 
 
@@ -962,7 +946,7 @@ IF initiated THEN
           END_IF;
 
         PKeep_SH_SubState.PKSH_PREP_DX_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
@@ -1213,7 +1197,7 @@ IF initiated THEN
           END_IF;
 
         PKeep_SH_SubState.PKSH_DSLIDE_DX_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
@@ -1249,7 +1233,7 @@ IF initiated THEN
           PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_PNP_DR_RETRACT_REQ;
 
         PKeep_SH_SubState.PKSH_PNP_DR_RETRACT_REQ:
-          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos - TO_LREAL(Retain_DRParameters[4]);
+          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos - TO_LREAL(Retain_DRParameters[5]);
           arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           SH_DR_MoveRequested := TRUE;
           SH_DR_Done := FALSE;
@@ -1264,7 +1248,7 @@ IF initiated THEN
           END_IF;
 
         PKeep_SH_SubState.PKSH_PNP_DX_PICKSAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
 
           SH_DX_MoveRequested := TRUE;
@@ -1338,7 +1322,7 @@ IF initiated THEN
           PKeep_SH_SubStates := PKeep_SH_SubState.PKSH_PNP_DR_INSERT_REQ;
 
         PKeep_SH_SubState.PKSH_PNP_DR_INSERT_REQ:
-          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[4]);
+          arAxes[EN_Axes.ATC_DR].TargetPos := arAxes[EN_Axes.ATC_DR].ActualPos + TO_LREAL(Retain_DRParameters[5]);
           arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           SH_DR_MoveRequested := TRUE;
           SH_DR_Done := FALSE;
@@ -1389,7 +1373,7 @@ IF initiated THEN
           END_IF;
 
         PKeep_SH_SubState.PKSH_PNP_DX_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
@@ -1440,7 +1424,7 @@ IF initiated THEN
           END_IF;
 
         PKeep_SH_SubState.PKSH_BUF_DX_SAFE_BUFFER_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
 
           SH_DX_MoveRequested := TRUE;
@@ -1566,7 +1550,7 @@ IF initiated THEN
           END_IF;
 
         PKeep_SH_SubState.PKSH_BUF_DX_SAFE_REQ:
-          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+          arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[3]);
           arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           SH_DX_MoveRequested := TRUE;
           SH_DX_Done := FALSE;
