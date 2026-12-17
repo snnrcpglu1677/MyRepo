@@ -2,6 +2,11 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## DraggUnload V8
+
+U28 clamp ON state'i, her iki clamp sensörü ve süre koşulu için simüle edilir;
+PLC veya fiziksel makine testi değildir.
+
 ## Direct unload V7
 
 Seçili shuttle state'leri clamp OFF sensörleri, arm teslim sırası ve

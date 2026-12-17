@@ -78,6 +78,11 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   otomatik toparlanma yoktur. Tam PLC çevrimi ve makine güvenlik doğrulaması
   yapılmadan makinede kullanılmamalıdır.
 
+## Punch_DraggUnload V8 (taslak)
+- U28'de press clamp ON sonrasında süreyle birlikte hem üst hem alt clamp
+  sensörü beklenir. Pause, Reset ve hata davranışı değiştirilmedi.
+- CODESYS ve fiziksel makine doğrulaması yapılmadı.
+
 ## Punch_DraggLoad V3 (CODESYS'e aktarıldı, makine doğrulaması bekliyor)
 - Güncel V2 temel alındı. Arm'a teslim: pin2 içeri, punch kilidi, pin1
   içeri; geri alım: pin1 dışarı, punch kilidi açma, pin2 dışarı.

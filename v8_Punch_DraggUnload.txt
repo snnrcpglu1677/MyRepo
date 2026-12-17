@@ -1,5 +1,5 @@
 FUNCTION_BLOCK Punch_DraggUnload
-(* V7 development draft: rotation sequence and recovery are not validated.
+(* V8 development draft: rotation sequence and recovery are not validated.
    Do not use on the machine. *)
 VAR_INPUT
   UnloadStartCmd      : BOOL;
@@ -1459,7 +1459,8 @@ IF initiated AND DragPrepared THEN
           Fmsc_PLC_IO.Press_Upper_ClampOn := TRUE;
 		  Fmsc_PLC_IO.Press_Lower_ClampOn := TRUE;
           ClampOn_Timer.IN := TRUE;
-          IF ClampOn_Timer.Q AND Fmsc_PLC_IO.Press_Upper_Clamp_Ok THEN
+          IF ClampOn_Timer.Q AND Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND
+             Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
             PDraggUnload_SH_SubStates := PDraggUnload_SH_SubState.PUNLDRG_U28_PRESS_CLAMP_ON_DONE;
           END_IF;
 
@@ -1835,7 +1836,8 @@ END_IF;
 
 lastStartCmd := UnloadStartCmd;
 
-(* Punch_DraggUnload V7: rotation sequence draft based on supplied V6.
+(* Punch_DraggUnload V8: U28 verifies upper and lower press clamp.
+   V7: rotation sequence draft based on supplied V6.
    V6: engine UnloadError points write DragUnloadErrorText (ENGINE: ...); U31 waits for WH U17_DONE.
    V5: sort paired lists by ascending program Z;
    reject conflicting physical Z, drawer slot order and invalid mapping. *)
