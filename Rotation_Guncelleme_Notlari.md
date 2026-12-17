@@ -97,6 +97,14 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   toparlanma yoktur. Tam PLC çevrimi ve makine güvenlik doğrulaması
   yapılmadan makinede kullanılmamalıdır.
 
+## Punch_DraggLoad V4 (taslak)
+- L13 öncesi üst ve alt clamp OFF, arm punch unlock komutlanır; iki clamp
+  sensörü ve punch lock sensörü FALSE olmadan Z/DR hareketi istenmez.
+- L16 clamp OFF, süre ve mevcut koşullara ek olarak üst clamp sensörünün
+  FALSE olmasını bekler. Son punch tamamlandığında DR rampaları DR[13]/DR[14]
+  değerlerine geri alınır.
+- CODESYS ve fiziksel makine doğrulaması yapılmadı.
+
 ## Donanım kuralı
 - Punch'ın arm'a kilitlenmesi: `Rotation_Arm_Punch_Lock_Valve` / `Rotation_Arm_Punch_Unlock_Valve`, sensör `Punch_Locked_on_Rotation_Arm`.
 - Arm 0°/180° kılavuz pimleri ve arm kilidi: `Rotation_Arm_Locking_Valve` / `Rotation_Arm_Unlocking_Valve`.

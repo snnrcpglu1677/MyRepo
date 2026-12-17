@@ -1,5 +1,5 @@
 FUNCTION_BLOCK Punch_DraggLoad
-(* V3 development draft. CODESYS and machine validation are required. *)
+(* V4 development draft. CODESYS and machine validation are required. *)
 VAR_INPUT
   LoadStartCmd      : BOOL;   (* State_Machine'den gelen başlat komutu *)
   Reset             : BOOL;   (* SOFT reset: state/substate resetlemez, sadece requestleri keser *)
@@ -1462,24 +1462,32 @@ IF LoadStartCmd THEN
           PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L13_DR_Z_TO_ROT_PICKPOS_REQ;
 
         PDraggLoad_SH_SubState.PDLD_L13_DR_Z_TO_ROT_PICKPOS_REQ:
-          IF Retain_ATCDragLoadPunchList[Current_PunchIndex,2] <> '' THEN
-            tmpInt := STRING_TO_INT(Retain_ATCDragLoadPunchList[Current_PunchIndex,2]);
+          Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
+          Fmsc_PLC_IO.Press_Lower_ClampOn := FALSE;
+          Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := FALSE;
+          Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := TRUE;
+          IF NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND
+             NOT Fmsc_PLC_IO.Press_Lower_Clamp_Ok AND
+             NOT Fmsc_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
+            IF Retain_ATCDragLoadPunchList[Current_PunchIndex,2] <> '' THEN
+              tmpInt := STRING_TO_INT(Retain_ATCDragLoadPunchList[Current_PunchIndex,2]);
 
-            arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[11]);
-            arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam5[tmpInt]);
-			arAxes[EN_Axes.ATC_DR].AxisAutoAccelerationRamp:=Retain_DRParameters[17];
-			arAxes[EN_Axes.ATC_DR].AxisAutoDecelerationRamp:=Retain_DRParameters[18];
-            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
-            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+              arAxes[EN_Axes.ATC_Z].TargetPos := TO_LREAL(Retain_ZParameters[11]);
+              arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(pDrawerParam5[tmpInt]);
+              arAxes[EN_Axes.ATC_DR].AxisAutoAccelerationRamp := Retain_DRParameters[17];
+              arAxes[EN_Axes.ATC_DR].AxisAutoDecelerationRamp := Retain_DRParameters[18];
+              arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+              arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
 
-            SH_Z_MoveRequested := TRUE;
-            SH_Z_Done := FALSE;
-            SH_DR_MoveRequested := TRUE;
-            SH_DR_Done := FALSE;
+              SH_Z_MoveRequested := TRUE;
+              SH_Z_Done := FALSE;
+              SH_DR_MoveRequested := TRUE;
+              SH_DR_Done := FALSE;
 
-            PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L13_DR_Z_TO_ROT_PICKPOS_WAIT;
-          ELSE
-            LoadError := TRUE;
+              PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L13_DR_Z_TO_ROT_PICKPOS_WAIT;
+            ELSE
+              LoadError := TRUE;
+            END_IF;
           END_IF;
 
         PDraggLoad_SH_SubState.PDLD_L13_DR_Z_TO_ROT_PICKPOS_WAIT:
@@ -1768,7 +1776,9 @@ IF LoadStartCmd THEN
         PDraggLoad_SH_SubState.PDLD_L16_PRESS_CLAMP_OFF_CMD:
           Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
           ClampOff_Timer.IN := TRUE;
-          IF ClampOff_Timer.Q AND NOT FMSC_PLC_IO.Press_Upper_ClampOn AND NOT FMSC_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
+          IF ClampOff_Timer.Q AND NOT FMSC_PLC_IO.Press_Upper_ClampOn AND
+             NOT FMSC_PLC_IO.Press_Upper_Clamp_Ok AND
+             NOT FMSC_PLC_IO.Punch_Locked_on_Rotation_Arm THEN
             ClampOff_Timer.IN := FALSE;
             PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L16_Z_DR_TO_PRESS_LOADPOS_REQ;
           END_IF;
@@ -1984,6 +1994,8 @@ IF LoadStartCmd THEN
             PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_SH_IDLE;
             PDraggLoad_RotArm_SubStates := PDraggLoad_RotArm_SubState.PDLD_ROT_IDLE;
 			arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity:=Retain_ZParameters[1];
+            arAxes[EN_Axes.ATC_DR].AxisAutoAccelerationRamp := Retain_DRParameters[13];
+            arAxes[EN_Axes.ATC_DR].AxisAutoDecelerationRamp := Retain_DRParameters[14];
 
           ELSE
             Current_PunchLoaded := TRUE;

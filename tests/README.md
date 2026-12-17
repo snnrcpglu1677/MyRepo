@@ -2,6 +2,11 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## DraggLoad V4
+
+L13/L16 clamp ve punch kilidi koşulları ve son punch sonrası DR rampa
+dönüşü seçili ST state'leriyle simüle edilir; PLC veya makine testi değildir.
+
 ## DraggUnload V8
 
 U28 clamp ON state'i, her iki clamp sensörü ve süre koşulu için simüle edilir;
