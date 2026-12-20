@@ -54,6 +54,13 @@ arm 180° ve kilit koşulları beklenirken kayıt/sayaç tekrarlanmaz; ara punch
 geçişi beklemez.
 Bu testler tam PLC çevrimi, CODESYS derlemesi veya makine güvenlik testi değildir.
 
+## Direct load V8
+
+`test_punch_loading_v8.py`, ST planlayıcı ve seçili hareket state'lerini;
+dört boşluk durumu, zincir sırası, sınırlar, kayıt, reset ve arm beklemesi
+için simüle eder. Tam PLC çevrimi, CODESYS derlemesi veya makine güvenlik
+testi değildir.
+
 ## A-B-C senaryosu
 
 Tüm punch'lar drag ve başlangıç yönleri 0 kabul edilir. Sayılar temsili fiziksel

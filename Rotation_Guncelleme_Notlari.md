@@ -5,6 +5,30 @@ Punch_DraggUnload V7 ve Punch_DraggLoad V3 kullanıcının CODESYS projesine
 aktarıldı. Relocate V21 planlayıcısı taslaktır; hareket FB'leriyle rotation
 entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
 
+## Punch_Loading V8 (taslak)
+- Direct yükleme öncesinde fiziksel `PFields_Old` kayıtlarıyla iki yandaki
+  5 mm alan incelenir. Gerekirse ±2 mm'den takılıp final Z'ye kaydırılır;
+  iki taraf doluysa uygun, en az punch içeren zincir ±5 mm açılır ve yeni
+  punch sonrasında ters sırada geri alınır. Eşitlikte sol taraf seçilir.
+- `Z[9]` ve `Z[18]` kanal sınırları olarak kullanılır. Hedef ve süpürülen
+  punch genişlikleri ile zincir açma/geri alma yolu kontrol edilir. Geçersiz
+  plan, dolu hedef kayıt satırı veya değişen envanter `LoadError` üretir.
+  Warehouse hazırlığı ancak geçerli plan sonrasında başlayabilir.
+- Direct komşuda DX `P8`, drag komşuda DX `P7`; DR başlangıç `P6`,
+  drag kaydırmada `P3` ve ardından `P6` kullanılır. Kanal içi Z hızı
+  `Z[1] * Z[2] / 100` olur. Komşu Z hedefine varınca fiziksel kayıt
+  güncellenir; zincir geri alınmadan ve arm 180° kilitlenmeden Done verilmez.
+- Ayrı clamp açık sensörleri yoktur: kullanıcıdaki mevcut yöntemle süre ve
+  iki `Clamp_Ok` sinyalinin FALSE olması kullanılır. Bu durum, clamp'lerin
+  fiziksel olarak tamamen açıldığını bağımsız şekilde kanıtlamaz.
+- `Punch_Loading_SubStates_V8.txt` eşleşen enumdur; numaralar değişmiştir.
+  Eski retain/persist state değerleriyle aktif veya yarım çevrime geçilmez;
+  güncelleme öncesinde güvenli idle/reset ve fiziksel durum kontrolü gerekir.
+- Kesinti/abort sonrası otomatik fiziksel toparlanma eklenmedi; ara konumda
+  fiziksel punch ile kayıt ayrışabilir. Yeniden başlamadan fiziksel durum ve
+  kayıtlar doğrulanmalıdır. CODESYS derlemesi, tam PLC çevrimi, makine ve
+  güvenlik doğrulaması yapılmadı; bu taslağı makinede kullanmayın.
+
 ## PunchChanger V16 taslağı
 - `PFields[,8]` istenen, `PFields_Old[,8]` kayıtlı fiziksel yön olarak kullanılır.
   Dolu punch kayıtlarında yalnız `'0'` ve `'1'` kabul edilir; boş veya geçersiz
