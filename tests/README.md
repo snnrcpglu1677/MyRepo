@@ -23,6 +23,13 @@ Seçili ST state'leri DX safety, pick-place DR mesafeleri ve kesintide aktif
 eksen isteklerinin kesilip idle'a geçilmesi için simüle edilir. PLC veya
 fiziksel makine testi değildir.
 
+## Punch Keeping V12
+
+Seçili ST state'leri; kaynak punch'ın yer açma amacıyla kaydırılmaması,
+iki tarafın uygunluğu, zincir açma/geri alma, final ve buffer yerleştirme,
+kayıt güncellemesi, fiziksel offset ve kesinti davranışı için simüle edilir.
+PLC veya fiziksel makine doğrulaması değildir.
+
 ## SubDraggKeep V3
 
 Seçili ST state'leri DX safety hedefi ve Stop'ta bu FB'nin kullandığı eksen

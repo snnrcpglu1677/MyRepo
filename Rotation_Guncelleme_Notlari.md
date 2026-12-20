@@ -177,6 +177,26 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   Kesinti anında değiştirilmiş Z/DR hızları otomatik geri alınmaz.
   CODESYS ve makine doğrulaması yapılmadı; taslağı makinede kullanmayın.
 
+## Punch_Keeping V12 (taslak)
+- Pick-place ve buffer yerleştirmeleri için 5 mm yan alan planlanır. Gerekli
+  olursa komşular 5 mm açılır, asıl punch ±2 mm ofsetten takılır ve kanalda
+  hedefe kaydırılır; komşular ters sırayla geri alınır. Zincir açılırken
+  kaynağın mevcut fiziksel konumu engel kabul edilir; kaynak punch yer açmak
+  için kaydırılmaz, diğer uygun taraf seçilir veya plan hata verir.
+- Kanal içi direct slide akışı değiştirilmedi. Pick-place DR[5], buffer DR[4]
+  kullanır. Kaydırılan komşunun fiziksel Z kaydı ve ilgili Keeping çalışma
+  konumu hedefe varıldığında güncellenir; source-row remap toplu commit ile
+  yapılır.
+- Kullanıcı kararına göre arm'a komut veya arm pozisyon/kilit kontrolü yoktur.
+  Bunun makinede güvenli olduğu ayrıca doğrulanmalıdır. `Clamp_Ok` FALSE
+  bilgisi bağımsız tam açık konum sensörü değildir.
+- Stop/Reset/Abort V11'deki gibi işi iptal eder; otomatik toparlanma yoktur.
+  Yeniden başlamadan önce punch ve kayıtların fiziksel uyumu doğrulanmalıdır.
+  Eski enum değerleri korundu; V12 için eşleşen enum kullanılmalıdır.
+- Seçili ST state simülasyonları CODESYS derlemesi, tam PLC çevrimi veya
+  makine/güvenlik doğrulaması değildir. Çevrim süresi ve tüm hareketler
+  doğrulanmadan fiziksel makinede kullanmayın.
+
 ## Punch_Relocate V21 planlayıcı taslağı
 - Keep için `PFields_Old[,8]` fiziksel, yeni keep listesinin 8. sütunu hedef
   yöndür; yalnız `0`/`1` geçerlidir. Aynı yönde sırf rotation yapılmaz.
