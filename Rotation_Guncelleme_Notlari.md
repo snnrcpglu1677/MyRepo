@@ -197,6 +197,46 @@ entegrasyonu henüz yapılmadı. Taslakları makinede kullanmayın.
   makine/güvenlik doğrulaması değildir. Çevrim süresi ve tüm hareketler
   doğrulanmadan fiziksel makinede kullanmayın.
 
+## Loading V9 ve Keeping V13: hareket izleme (taslak)
+
+V9 ve V13, sırasıyla Loading V8 ve Keeping V12 hareket akışını koruyarak,
+yer açma planını izleme dizilerine kopyalar. Bu diziler yürütme veya güvenlik
+kararında kullanılmaz; mevcut substate'ler hareketleri yürütmeye devam eder.
+V9, `Punch_Loading_SubStates_V8.txt`; V13 ise
+`Punch_Keeping_SubStates_V12.txt` enumuyla kullanılır.
+
+Her FB'de aynı isimler kullanılır:
+
+| Değişken | Anlam |
+|---|---|
+| `TraceOpKind[i]` | 1: komşuyu açma, 2: asıl punch'ı takma, 3: asıl punch'ı final Z'ye kaydırma, 4: komşuyu geri alma |
+| `TraceOpTool[i]` | Plan anındaki fiziksel `PFields_Old` satırı; Loading'de asıl punch için henüz boş olan hedef satır |
+| `TraceOpZ[i]` | Hedef fiziksel eksen Z'si; Z[19] ve ilgili hole offset dahildir |
+| `TraceOpDrawer[i]`, `TraceOpSlot[i]` | Plan anında ilgili punch'ın çekmece/slot bilgisi |
+| `TraceOpMethod[i]` | 1: direct hareket yöntemi, 2: drag komşu kaydırma yöntemi |
+| `TraceOpCount` | Geçerli listedeki adım sayısı; sadece `1..TraceOpCount` okunur |
+| `TraceOpIndex` | Aktif veya sıradaki büyük işlem, 1 tabanlı; aktif plan yoksa 0 |
+| `TraceOpStatus` | 0: plan yok, 1: plan hazır/aktif, 2: bu punch'ın yer açma planı tamamlandı, 3: aktif plan hata/kesintiyle geçersizleşti |
+| `TraceMainMode` | 0: yok, 1: Loading, 2: Keeping pick-place, 3: Keeping buffer |
+
+Liste adımları uzaktan yakına açma, takma, gerekiyorsa final kaydırma, yakından
+uzağa geri alma sırasındadır. Takma adımı, punch'ın alınması ve takılmasını
+kapsayan üst düzey bir işlemdir; her DX/DR/Z hareketi ayrı listelenmez.
+Gerçek substate ve eksen geri bildirimleri ayrıca izlenmelidir.
+
+Liste bir punch için geçerlidir ve yeni plan/çevrim başladığında sayısı
+sıfırlanır; dizi sonundaki eski değerler geçerli değildir. Keeping'in mevcut
+doğrudan kanal içi slide hareketi bu yeni yer açma planından geçmez; o sırada
+liste önceki planı gösterebilir. Keeping toplu satır eşlemesinden sonra
+`TraceOpTool` güncel satır olmayabilir; kimlik için plan anında kaydedilen
+drawer/slot kullanın. Loading soft Reset/duraklamasında plan durumu korunur;
+Keeping'de Reset/Stop/Abort aktif planı iptal eder. Kontrol FB'nin mevcut
+kesinti ve hata mantığındadır; izleme değeri fiziksel tamamlanma kanıtı değildir.
+İzleme alanları FB'nin `RETAIN` bölümüne eklendiğinden PLC indirme/online change
+ve yeniden başlatmada retain yerleşimi ve eski değerler ayrıca doğrulanmalıdır;
+restart sonrası eski bir `TraceOpStatus` canlı hareket kanıtı değildir.
+Her iki sürüm CODESYS, tam PLC çevrimi ve makinede doğrulanmadı; kullanmayın.
+
 ## Punch_Relocate V21 planlayıcı taslağı
 - Keep için `PFields_Old[,8]` fiziksel, yeni keep listesinin 8. sütunu hedef
   yöndür; yalnız `0`/`1` geçerlidir. Aynı yönde sırf rotation yapılmaz.

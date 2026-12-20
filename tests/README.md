@@ -30,6 +30,12 @@ iki tarafın uygunluğu, zincir açma/geri alma, final ve buffer yerleştirme,
 kayıt güncellemesi, fiziksel offset ve kesinti davranışı için simüle edilir.
 PLC veya fiziksel makine doğrulaması değildir.
 
+## Loading V9 / Keeping V13 hareket takibi
+
+Mevcut state simülasyonları yeni sürümlerde yeniden çalıştırılır; ek olarak
+plan adımlarının sırası, fiziksel Z, direct/drag kimliği, indeks ilerlemesi,
+buffer ve geçersiz plan durumları kontrol edilir. PLC veya makine testi değildir.
+
 ## SubDraggKeep V3
 
 Seçili ST state'leri DX safety hedefi ve Stop'ta bu FB'nin kullandığı eksen
