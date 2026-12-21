@@ -2,6 +2,13 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## Relocate V23 inceleme taslağı
+
+Planlayıcının ve seçili worker durumlarının ST alt kümesi simüle edilir;
+90 operasyon sınırı, komşu zinciri, bazı sensör koşulları ve örnek karma
+hareketler kontrol edilir. PLC tarama sırası, tam worker entegrasyonu,
+CODESYS derlemesi ve fiziksel makine güvenliği test edilmez.
+
 ## DraggLoad V4
 
 L13/L16 clamp ve punch kilidi koşulları ve son punch sonrası DR rampa

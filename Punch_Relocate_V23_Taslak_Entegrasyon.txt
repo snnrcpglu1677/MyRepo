@@ -1,0 +1,72 @@
+PUNCH RELOCATE V23 - INCELEME TASLAGI
+
+Uc FB, PLC entegrasyonu ve CODESYS derlemesi dogrulanmamis taslaktir.
+Makinede kullanmayin. Bu notlar PLC baglantisinin veya makine guvenliginin
+dogrulandigi anlamina gelmez.
+
+Ilgili dosyalar:
+- DRAFT_v23_Punch_Relocate.txt
+- DRAFT_v4_Punch_Relocate_SubDraggKeep.txt
+- DRAFT_v3_Punch_SubDraggDirectRotation.txt
+
+Mevcut enumlari silmeden asagidaki uyeleri ekleyin. Projedeki enum tanimlari
+gorulmedigi icin sayisal degerler verilmemistir. Var olan degerleri koruyun;
+persist/retain state degerleri yeni uyelerle cakismamali, gecis guvenli idle
+durumunda yapilmalidir.
+
+PunchRelocate_SH_SubState:
+  PRSH_FINAL_SLIDE_REQ
+  PRSH_FINAL_SLIDE_WAIT
+
+Punch_Relocate_SH_SubDrKeep_SubState:
+  SH_CLEARANCE_DX_SAFE_REQ
+  SH_CLEARANCE_DX_SAFE_WAIT
+
+PunchRelocate_SH_SubDr_Rotation:
+  SH_X_FINAL_SLIDE_REQ
+  SH_X_FINAL_SLIDE_WAIT
+
+Ortak global degiskenlere eklenmesi gerekenler:
+  RlcClearanceShift : BOOL;
+  RotationInsertProgramZ : LREAL;
+
+RlcClearanceShift, Relocate tarafindan her Keep isteginde yazilir: normal
+drag keep icin FALSE, VOpKind 8-11 yer acma/geri alma icin TRUE. Keep worker
+degeri CMD kenarinda alir. RotationInsertProgramZ, Relocate tarafindan her
+rotation isteginde yazilan, global offset ve punch hole offset eklenmemis
+program Z'dir; worker degeri CMD kenarinda alir. Rotation worker'i baska
+bir yerden cagiriliyorsa bu sozlesme orada da saglanmalidir.
+
+Mevcut request/Done/Error baglantilari korunur: request'ten tek cevrimlik
+CMD uretilir, worker Done pulse'i ve Error seviyesi Relocate'e baglanir.
+PLC, Stop/Abort ve worker iptalini butun ilgili FB'lere uygun sekilde baglamali;
+ortak eksenlerin tek sahipligi, tarama sirasi ve pause davranisi incelenmelidir.
+Yarim kalmis hareket sonrasinda otomatik toparlanma varsayilmaz.
+
+Izleme:
+  VOpCount                  plan uzunlugu, en fazla 90
+  PlanOperationIndex        o anki operasyon
+  VOpTool[n]                planlayicinin 1..30 tool indeksi (satir numarasi degil)
+  VOpZ[n]                   hedef fiziksel Z
+  VOpInsertZ[n]             takma fiziksel Z; normalde hedef Z ile ayni
+  VOpKind[n]                hareket turu:
+    1 direct buffer                 2 gecici drag unload
+    3 kalici drag unload            4 drag load
+    5 direct final                  6 normal drag keep kaydirma
+    7 rotation                     8 direct komsu yer acma
+    9 direct komsu geri alma       10 drag komsu yer acma
+   11 drag komsu geri alma
+
+Yer acmada uzak komsudan yakina, geri almada yakindan uzaga gidilir. Kaynak
+punch zincire dahil edilmez. Komsu hareketlerinde rotation arm konumu kontrol
+edilmez ve arm'a komut verilmez; makinenin fiziksel ayriklik ve interlock
+guvenligi ayri olarak degerlendirilmelidir.
+
+Direct komsu ve normal direct shuttle ust clamp, drag komsu ust ve alt clamp
+kullanir. Rotation worker'in mevcut ust+alt clamp duzeni korunur. Clamp_Ok
+FALSE ve sure, clamp'in fiziksel olarak tamamen acildigini bagimsiz dogrulamaz.
+
+Yayin oncesi CODESYS derlemesi, tum enum/global/cagri yeri baglantilari,
+Stop/Abort/Reset/pause ve kesinti sonrasi envanter, eksen ve clamp interlocklari,
+tarama/cevrim suresi ile dijital ikiz veya guvenli devreye alma testleri
+yetkili ekipce dogrulanmalidir. Testler fiziksel emniyet kaniti degildir.
