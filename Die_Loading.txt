@@ -1152,7 +1152,8 @@ IF LoadStartCmd THEN
           Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
 		  Fmsc_PLC_IO.Press_Lower_ClampOn := FALSE;
           ClampOff_Timer.IN := TRUE;
-          IF ClampOff_Timer.Q THEN
+          IF ClampOff_Timer.Q AND NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND
+             NOT Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
             DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L17_DR_INSERT_TO_PRESS_REQ;
           END_IF
 
@@ -1203,7 +1204,7 @@ IF LoadStartCmd THEN
           END_IF
 
         DLoad_SH_SubState.DLD_L17_WAIT_CLAMP_OK:
-          IF Fmsc_PLC_IO.Press_Lower_Clamp_Ok AND Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
+          IF Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
             ClampOn_Timer.IN := FALSE;
             DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L17_PIN1_INSIDE_CMD;
           END_IF;

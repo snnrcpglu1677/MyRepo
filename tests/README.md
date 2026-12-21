@@ -2,6 +2,12 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## Die Loading clamp kontrolleri
+
+`test_die_loading_clamps.py` timer ve iki clamp geri bildirimini seçili ST
+adımlarında kontrol eder. ±2 mm yer açma algoritmasını veya fiziksel clamp
+açıklığını test etmez.
+
 ## Ardışık programlar
 
 `test_successive_programs.py`, boş abkanttan başlayan ardışık programlarda
