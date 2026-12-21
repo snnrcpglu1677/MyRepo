@@ -1,3 +1,4 @@
+(* REVIEW VERSION: CODESYS, PLC scan and machine safety validation required. Do not run on a machine before validation. *)
 FUNCTION_BLOCK Die_Loading
 VAR_INPUT
   LoadStartCmd      : BOOL;
@@ -78,12 +79,52 @@ VAR
   k                        : INT;
   l                        : INT;
   deneme:BOOL;
+
+  (* Die clearance coordinator; phase 2 opens, phase 4 restores. *)
+  StartupPending : BOOL := TRUE;
+  StartupAbort : BOOL;
+  Phase : INT := 0;
+  ShiftState : INT := 0;
+  ShiftClampOffTimer, ShiftClampOnTimer : TON;
+  ShiftIndex : INT;
+  ShiftActiveRow : INT;
+  ShiftDrawer : INT;
+  ShiftSlot : INT;
+  ShiftSourceZ : LREAL;
+  ShiftTargetZ : LREAL;
+  ShiftZOffset : LREAL;
+  ShiftExpectedName : STRING(255);
+  ShiftExpectedZ : STRING(255);
+  ShiftExpectedWidth : STRING(255);
+  ShiftDone : BOOL;
+  ShiftError : BOOL;
+  TargetCommitted : BOOL;
+  ClearanceErrorText : STRING(120);
+  Present : ARRAY[1..15] OF BOOL;
+  Center, Width, TempLeft, TempRight : ARRAY[1..15] OF LREAL;
+  ShiftRow, InventoryDrawer, InventorySlot : ARRAY[1..15] OF INT;
+  InventorySnapshot : ARRAY[1..15,1..12] OF STRING(255);
+  LoadSnapshot, ATCSnapshot : ARRAY[1..12] OF STRING(255);
+  Chain : ARRAY[1..2,1..15] OF INT;
+  CountSide : ARRAY[1..2] OF INT;
+  ValidSide : ARRAY[1..2] OF BOOL;
+  PlanInputValid, PlanValid, RuntimeValid : BOOL;
+  LeftBlocked, RightBlocked : BOOL;
+  Lower, Upper, TargetCenter, TargetWidth, InsertCenter : LREAL;
+  SnapshotZSpeed, SnapshotZPercent, SnapshotDXSafe : LREAL;
+  SnapshotDRNormal, SnapshotDRInsertSpeed, SnapshotDROffset : LREAL;
+  SnapshotClampOnTime, SnapshotClampOffTime : LREAL;
+  SnapshotDrawer3, SnapshotDrawer5, SnapshotDrawer6, SnapshotDrawer7 : ARRAY[1..20] OF LREAL;
+  TargetLeft, TargetRight, Edge, BestEdge, SweepLeft, SweepRight, Offset : LREAL;
+  ShiftCount, ShiftDirection, Direction, Chosen, Best : INT;
+  TargetRow, TargetDrawer, TargetSlot : INT;
+  side, n, row, j : INT;
   
 END_VAR
 (* ------------------------------------------------------------ *)
 (* Combined enable: must be on Auto page AND General_Start TRUE *)
 (* ------------------------------------------------------------ *)
-AutoRunEnable := (General_Start AND Automatic_Page);
+AutoRunEnable := (General_Start AND Automatic_Page AND NOT General_Stop);
 ClampOff_Timer(PT := TO_TIME(TO_INT(Retain_GeneralParameters[4] * 1000)));
 ClampOn_Timer(PT := TO_TIME(TO_INT(Retain_GeneralParameters[3] * 1000)));
 
@@ -96,14 +137,28 @@ risingStart := (LoadStartCmd AND NOT lastStartCmd);
 (* ------------------------------------------------------------ *)
 (* HARD ABORT: reset all FB-internal state                      *)
 (* ------------------------------------------------------------ *)
-IF Abort_Cycle THEN
+StartupAbort := StartupPending;
+StartupPending := FALSE;
+IF Abort_Cycle OR General_Stop OR StartupAbort THEN
   LoadStartAck := FALSE;
   LoadBusy := FALSE;
-  LoadError := FALSE;
+  IF StartupAbort AND (initiated OR Current_DieLoaded OR (Current_DieIndex <> 0) OR
+                       (Local_Shuttle_State <> 0) OR (Local_WareHouse_State <> 0)) THEN
+    LoadError := TRUE;
+    General_Stop := TRUE;
+    ClearanceErrorText := 'Restart; check physical die inventory before restart';
+  ELSIF Abort_Cycle THEN
+    LoadError := FALSE;
+  ELSIF initiated THEN
+    LoadError := TRUE;
+    ClearanceErrorText := 'Stopped; check physical die inventory before restart';
+  END_IF;
   LoadDone := FALSE;
 
-  lastStartCmd := FALSE;
+  lastStartCmd := LoadStartCmd;
   initiated := FALSE;
+  Phase := 0;
+  ShiftState := 0;
 
   Current_DieIndex := 0;
   Current_DieLoaded := FALSE;
@@ -142,6 +197,7 @@ IF Abort_Cycle THEN
   SH_Z_Done := FALSE;
 
   arAxes[EN_Axes.ATC_DR].AxisAutoSetVelocity := Retain_DRParameters[1];
+  arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
 
   arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
@@ -156,7 +212,7 @@ END_IF
 (* ------------------------------------------------------------ *)
 (* PAUSE: freeze states, cut requests                           *)
 (* ------------------------------------------------------------ *)
-IF NOT AutoRunEnable AND NOT PLC_PRG.HMI.Drawer_Demand_Enable THEN
+IF NOT AutoRunEnable THEN
   arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
@@ -177,6 +233,8 @@ IF Reset THEN
   arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+  lastStartCmd := LoadStartCmd;
+  RETURN;
 END_IF
 
 
@@ -247,6 +305,10 @@ IF (Current_DieIndex <> 0) AND (Current_DieIndex <> LastInitializedDie) THEN
   Local_WareHouse_State := WareHouse_States.L_DDrawer_pickup_starting;
   Local_Shuttle_State := Shuttle_States.L_Shuttle_starts_DPick_Up;
   LastInitializedDie := Current_DieIndex;
+  Phase := 1;
+  ShiftState := 0;
+  TargetCommitted := FALSE;
+  ClearanceErrorText := '';
 
   WH_TargetDrawerIdx := 0;
   WH_TargetRackID := 0;
@@ -276,6 +338,563 @@ IF (Current_DieIndex <> 0) AND (Current_DieIndex <> LastInitializedDie) THEN
   DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L10_INIT;
 END_IF
 
+
+(* Clearance timers and controller run before warehouse or shuttle motion. *)
+ShiftClampOffTimer(IN := initiated AND LoadStartCmd AND (ShiftState = 60),
+  PT := TO_TIME(TO_INT(Retain_GeneralParameters[4] * 1000)));
+ShiftClampOnTimer(IN := initiated AND LoadStartCmd AND (ShiftState = 100),
+  PT := TO_TIME(TO_INT(Retain_GeneralParameters[3] * 1000)));
+IF initiated AND ((Phase < 1) OR (Phase > 5)) THEN
+  LoadError := TRUE;
+  ClearanceErrorText := 'Invalid clearance phase; check physical die inventory';
+END_IF;
+IF initiated AND LoadStartCmd AND (Phase >= 1) AND (Phase <= 4) THEN
+IF (Current_DieIndex < 1) OR (Current_DieIndex > 15) THEN
+  LoadError := TRUE;
+  ClearanceErrorText := 'Invalid die load index';
+ELSE
+IF Phase = 1 THEN
+  PlanInputValid := TRUE;
+  Lower := REAL_TO_LREAL(Retain_ZParameters[9]);
+  Upper := REAL_TO_LREAL(Retain_ZParameters[18]);
+  ShiftZOffset := REAL_TO_LREAL(Retain_ZParameters[19]);
+  SnapshotZSpeed := TO_LREAL(Retain_ZParameters[1]);
+  SnapshotZPercent := TO_LREAL(Retain_ZParameters[2]);
+  SnapshotDXSafe := TO_LREAL(Retain_DXParameters[4]);
+  SnapshotDRNormal := TO_LREAL(Retain_DRParameters[1]);
+  SnapshotDRInsertSpeed := TO_LREAL(Retain_DRParameters[2]);
+  SnapshotDROffset := TO_LREAL(Retain_DRParameters[6]);
+  SnapshotClampOnTime := TO_LREAL(Retain_GeneralParameters[3]);
+  SnapshotClampOffTime := TO_LREAL(Retain_GeneralParameters[4]);
+  FOR i := 1 TO 20 DO
+    SnapshotDrawer3[i] := TO_LREAL(DDrawerParam3[i]);
+    SnapshotDrawer5[i] := TO_LREAL(DDrawerParam5[i]);
+    SnapshotDrawer6[i] := TO_LREAL(DDrawerParam6[i]);
+    SnapshotDrawer7[i] := TO_LREAL(DDrawerParam7[i]);
+  END_FOR;
+  TargetRow := STRING_TO_INT(Retain_LoadDieList[Current_DieIndex,12]);
+  TargetDrawer := STRING_TO_INT(Retain_ATCLoadDieList[Current_DieIndex,2]);
+  TargetSlot := STRING_TO_INT(Retain_ATCLoadDieList[Current_DieIndex,3]);
+  IF (TargetRow < 1) OR (TargetRow > 15) OR
+     (TargetDrawer < 1) OR (TargetDrawer > 20) OR
+     (TargetSlot < 1) OR (TargetSlot > 15) THEN
+    PlanInputValid := FALSE;
+  ELSE
+    IF (DFields_Old[TargetRow,3] <> '') OR DieUsed[TargetDrawer,TargetSlot] OR
+       (Retain_LoadDieList[Current_DieIndex,3] = '') OR
+       (Retain_LoadDieList[Current_DieIndex,6] = '') OR
+       (Retain_LoadDieList[Current_DieIndex,7] = '') OR
+       (DFields[TargetRow,3] <> Retain_LoadDieList[Current_DieIndex,3]) OR
+       (DFields[TargetRow,6] <> Retain_LoadDieList[Current_DieIndex,6]) OR
+       (DFields[TargetRow,7] <> Retain_LoadDieList[Current_DieIndex,7]) THEN
+      PlanInputValid := FALSE;
+    END_IF;
+  END_IF;
+  FOR i := 1 TO 12 DO
+    LoadSnapshot[i] := Retain_LoadDieList[Current_DieIndex,i];
+    ATCSnapshot[i] := Retain_ATCLoadDieList[Current_DieIndex,i];
+  END_FOR;
+  TargetCenter := STRING_TO_LREAL(LoadSnapshot[6]) + ShiftZOffset;
+  TargetWidth := STRING_TO_LREAL(LoadSnapshot[7]);
+  FOR i := 1 TO 15 DO
+    Present[i] := DFields_Old[i,3] <> '';
+    Center[i] := 0.0;
+    Width[i] := 0.0;
+    FOR j := 1 TO 12 DO
+      InventorySnapshot[i,j] := DFields_Old[i,j];
+    END_FOR;
+    IF Present[i] THEN
+      IF (DFields_Old[i,6] = '') OR (DFields_Old[i,7] = '') OR
+         (DFields_Old[i,10] = '') OR (DFields_Old[i,11] = '') THEN
+        PlanInputValid := FALSE;
+      ELSE
+        InventoryDrawer[i] := STRING_TO_INT(DFields_Old[i,10]);
+        InventorySlot[i] := STRING_TO_INT(DFields_Old[i,11]);
+        IF (InventoryDrawer[i] < 1) OR (InventoryDrawer[i] > 20) OR
+           (InventorySlot[i] < 1) OR (InventorySlot[i] > 15) THEN
+          PlanInputValid := FALSE;
+        ELSE
+          IF NOT DieUsed[InventoryDrawer[i],InventorySlot[i]] THEN
+            PlanInputValid := FALSE;
+          END_IF;
+          FOR j := 1 TO i - 1 DO
+            IF Present[j] AND (InventoryDrawer[j] = InventoryDrawer[i]) AND
+               (InventorySlot[j] = InventorySlot[i]) THEN
+              PlanInputValid := FALSE;
+            END_IF;
+          END_FOR;
+        END_IF;
+        Center[i] := STRING_TO_LREAL(DFields_Old[i,6]) + ShiftZOffset;
+        Width[i] := STRING_TO_LREAL(DFields_Old[i,7]);
+      END_IF;
+    ELSE
+      FOR j := 1 TO 12 DO
+        IF DFields_Old[i,j] <> '' THEN
+          PlanInputValid := FALSE;
+        END_IF;
+      END_FOR;
+    END_IF;
+  END_FOR;
+  PlanValid := TRUE;
+ShiftCount := 0;
+ShiftDirection := 0;
+InsertCenter := TargetCenter;
+LeftBlocked := FALSE;
+RightBlocked := FALSE;
+TargetLeft := TargetCenter - TargetWidth / 2.0;
+TargetRight := TargetCenter + TargetWidth / 2.0;
+IF (Lower >= Upper) OR (TargetWidth <= 0.0) OR
+   (TargetLeft < Lower) OR (TargetRight > Upper) THEN
+  PlanValid := FALSE;
+END_IF;
+FOR i := 1 TO 15 DO
+  IF Present[i] THEN
+    IF Width[i] <= 0.0 THEN
+      PlanValid := FALSE;
+    END_IF;
+    IF (Center[i] - Width[i] / 2.0 < Upper) AND
+       (Center[i] + Width[i] / 2.0 > Lower) THEN
+      IF (Center[i] - Width[i] / 2.0 < Lower) OR
+         (Center[i] + Width[i] / 2.0 > Upper) THEN
+        PlanValid := FALSE;
+      END_IF;
+    ELSE
+      PlanValid := FALSE;
+    END_IF;
+    IF (Center[i] - Width[i] / 2.0 < TargetRight) AND
+       (Center[i] + Width[i] / 2.0 > TargetLeft) THEN
+      PlanValid := FALSE;
+    END_IF;
+    IF (Center[i] + Width[i] / 2.0 <= TargetLeft) AND
+       (Center[i] + Width[i] / 2.0 > TargetLeft - 5.0) THEN
+      LeftBlocked := TRUE;
+    END_IF;
+    IF (Center[i] - Width[i] / 2.0 >= TargetRight) AND
+       (Center[i] - Width[i] / 2.0 < TargetRight + 5.0) THEN
+      RightBlocked := TRUE;
+    END_IF;
+    FOR j := 1 TO 15 DO
+      IF Present[j] AND (i <> j) AND
+         (Center[i] - Width[i] / 2.0 < Center[j] + Width[j] / 2.0) AND
+         (Center[i] + Width[i] / 2.0 > Center[j] - Width[j] / 2.0) THEN
+        PlanValid := FALSE;
+      END_IF;
+    END_FOR;
+  END_IF;
+END_FOR;
+FOR side := 1 TO 2 DO
+  ValidSide[side] := TRUE;
+  CountSide[side] := 0;
+  IF side = 1 THEN
+    Direction := -1;
+    Edge := TargetLeft;
+  ELSE
+    Direction := 1;
+    Edge := TargetRight;
+  END_IF;
+  FOR i := 1 TO 15 DO
+    TempLeft[i] := Center[i] - Width[i] / 2.0;
+    TempRight[i] := Center[i] + Width[i] / 2.0;
+    Chain[side,i] := 0;
+  END_FOR;
+  IF LeftBlocked AND RightBlocked THEN
+    FOR n := 1 TO 15 DO
+      Best := 0;
+      IF side = 1 THEN
+        BestEdge := Lower - 1.0;
+      ELSE
+        BestEdge := Upper + 1.0;
+      END_IF;
+      FOR i := 1 TO 15 DO
+        IF Present[i] THEN
+          IF (side = 1) AND (Center[i] + Width[i] / 2.0 <= Edge) AND
+             (Center[i] + Width[i] / 2.0 > BestEdge) THEN
+            Best := i;
+            BestEdge := Center[i] + Width[i] / 2.0;
+          ELSIF (side = 2) AND (Center[i] - Width[i] / 2.0 >= Edge) AND
+                (Center[i] - Width[i] / 2.0 < BestEdge) THEN
+            Best := i;
+            BestEdge := Center[i] - Width[i] / 2.0;
+          END_IF;
+        END_IF;
+      END_FOR;
+      IF Best = 0 THEN
+        EXIT;
+      END_IF;
+      IF ((side = 1) AND (BestEdge <= Edge - 5.0)) OR
+         ((side = 2) AND (BestEdge >= Edge + 5.0)) THEN
+        EXIT;
+      END_IF;
+      CountSide[side] := CountSide[side] + 1;
+      Chain[side,CountSide[side]] := Best;
+      IF side = 1 THEN
+        Edge := Center[Best] - Width[Best] / 2.0;
+      ELSE
+        Edge := Center[Best] + Width[Best] / 2.0;
+      END_IF;
+    END_FOR;
+  END_IF;
+  FOR n := CountSide[side] TO 1 BY -1 DO
+    row := Chain[side,n];
+    SweepLeft := MIN(TempLeft[row], TempLeft[row] + INT_TO_LREAL(Direction) * 5.0);
+    SweepRight := MAX(TempRight[row], TempRight[row] + INT_TO_LREAL(Direction) * 5.0);
+    IF (SweepLeft < Lower) OR (SweepRight > Upper) THEN
+      ValidSide[side] := FALSE;
+    END_IF;
+    FOR i := 1 TO 15 DO
+      IF Present[i] AND (i <> row) AND
+         (SweepLeft < TempRight[i]) AND (SweepRight > TempLeft[i]) THEN
+        ValidSide[side] := FALSE;
+      END_IF;
+    END_FOR;
+    TempLeft[row] := TempLeft[row] + INT_TO_LREAL(Direction) * 5.0;
+    TempRight[row] := TempRight[row] + INT_TO_LREAL(Direction) * 5.0;
+  END_FOR;
+  Offset := INT_TO_LREAL(Direction) * 2.0;
+  IF NOT LeftBlocked AND NOT RightBlocked THEN
+    Offset := 0.0;
+  ELSIF (NOT LeftBlocked AND (side <> 1)) OR (NOT RightBlocked AND (side <> 2)) THEN
+    ValidSide[side] := FALSE;
+  END_IF;
+  SweepLeft := TargetLeft + MIN(0.0, Offset);
+  SweepRight := TargetRight + MAX(0.0, Offset);
+  IF (SweepLeft < Lower) OR (SweepRight > Upper) THEN
+    ValidSide[side] := FALSE;
+  END_IF;
+  FOR i := 1 TO 15 DO
+    IF Present[i] AND (SweepLeft < TempRight[i]) AND (SweepRight > TempLeft[i]) THEN
+      ValidSide[side] := FALSE;
+    END_IF;
+  END_FOR;
+  FOR n := 1 TO CountSide[side] DO
+    row := Chain[side,n];
+    SweepLeft := MIN(TempLeft[row], Center[row] - Width[row] / 2.0);
+    SweepRight := MAX(TempRight[row], Center[row] + Width[row] / 2.0);
+    IF (SweepLeft < TargetRight) AND (SweepRight > TargetLeft) THEN
+      ValidSide[side] := FALSE;
+    END_IF;
+    FOR i := 1 TO 15 DO
+      IF Present[i] AND (i <> row) AND
+         (SweepLeft < TempRight[i]) AND (SweepRight > TempLeft[i]) THEN
+        ValidSide[side] := FALSE;
+      END_IF;
+    END_FOR;
+    TempLeft[row] := Center[row] - Width[row] / 2.0;
+    TempRight[row] := Center[row] + Width[row] / 2.0;
+  END_FOR;
+END_FOR;
+Chosen := 0;
+IF LeftBlocked AND RightBlocked THEN
+  IF ValidSide[1] AND (NOT ValidSide[2] OR (CountSide[1] <= CountSide[2])) THEN
+    Chosen := 1;
+  ELSIF ValidSide[2] THEN
+    Chosen := 2;
+  END_IF;
+ELSIF LeftBlocked THEN
+  IF ValidSide[2] THEN
+    Chosen := 2;
+  END_IF;
+ELSIF RightBlocked THEN
+  IF ValidSide[1] THEN
+    Chosen := 1;
+  END_IF;
+ELSIF ValidSide[1] THEN
+  Chosen := 1;
+END_IF;
+IF Chosen = 0 THEN
+  PlanValid := FALSE;
+END_IF;
+IF PlanValid THEN
+  ShiftCount := CountSide[Chosen];
+  IF LeftBlocked OR RightBlocked THEN
+    IF Chosen = 1 THEN
+      ShiftDirection := -1;
+    ELSE
+      ShiftDirection := 1;
+    END_IF;
+  END_IF;
+  InsertCenter := TargetCenter + INT_TO_LREAL(ShiftDirection) * 2.0;
+  FOR i := 1 TO ShiftCount DO
+    ShiftRow[i] := Chain[Chosen,i];
+  END_FOR;
+END_IF;
+  IF NOT PlanInputValid OR NOT PlanValid THEN
+    LoadError := TRUE;
+    ClearanceErrorText := 'Invalid die inventory or clearance plan';
+  ELSE
+    ShiftIndex := ShiftCount;
+    ShiftState := 0;
+    Phase := 2;
+  END_IF;
+END_IF;
+
+IF (Phase = 2) OR (Phase = 3) OR (Phase = 4) THEN
+  RuntimeValid := (REAL_TO_LREAL(Retain_ZParameters[9]) = Lower) AND
+                  (REAL_TO_LREAL(Retain_ZParameters[18]) = Upper) AND
+                  (REAL_TO_LREAL(Retain_ZParameters[19]) = ShiftZOffset) AND
+                  (TO_LREAL(Retain_ZParameters[1]) = SnapshotZSpeed) AND
+                  (TO_LREAL(Retain_ZParameters[2]) = SnapshotZPercent) AND
+                  (TO_LREAL(Retain_DXParameters[4]) = SnapshotDXSafe) AND
+                  (TO_LREAL(Retain_DRParameters[1]) = SnapshotDRNormal) AND
+                  (TO_LREAL(Retain_DRParameters[2]) = SnapshotDRInsertSpeed) AND
+                  (TO_LREAL(Retain_DRParameters[6]) = SnapshotDROffset) AND
+                  (TO_LREAL(Retain_GeneralParameters[3]) = SnapshotClampOnTime) AND
+                  (TO_LREAL(Retain_GeneralParameters[4]) = SnapshotClampOffTime) AND
+                  (TO_LREAL(DDrawerParam3[TargetDrawer]) = SnapshotDrawer3[TargetDrawer]) AND
+                  (TO_LREAL(DDrawerParam6[TargetDrawer]) = SnapshotDrawer6[TargetDrawer]) AND
+                  (TO_LREAL(DDrawerParam7[TargetDrawer]) = SnapshotDrawer7[TargetDrawer]);
+  FOR i := 1 TO 12 DO
+    IF (LoadSnapshot[i] <> Retain_LoadDieList[Current_DieIndex,i]) OR
+       (ATCSnapshot[i] <> Retain_ATCLoadDieList[Current_DieIndex,i]) THEN
+      RuntimeValid := FALSE;
+    END_IF;
+    IF (i = 3) OR (i = 6) OR (i = 7) THEN
+      IF DFields[TargetRow,i] <> LoadSnapshot[i] THEN
+        RuntimeValid := FALSE;
+      END_IF;
+    END_IF;
+  END_FOR;
+  FOR i := 1 TO 15 DO
+    FOR j := 1 TO 12 DO
+      IF DFields_Old[i,j] <> InventorySnapshot[i,j] THEN
+        RuntimeValid := FALSE;
+      END_IF;
+    END_FOR;
+    IF Present[i] THEN
+      IF NOT DieUsed[InventoryDrawer[i],InventorySlot[i]] THEN
+        RuntimeValid := FALSE;
+      END_IF;
+      IF (TO_LREAL(DDrawerParam5[InventoryDrawer[i]]) <> SnapshotDrawer5[InventoryDrawer[i]]) OR
+         (TO_LREAL(DDrawerParam7[InventoryDrawer[i]]) <> SnapshotDrawer7[InventoryDrawer[i]]) THEN
+        RuntimeValid := FALSE;
+      END_IF;
+    END_IF;
+  END_FOR;
+  IF NOT RuntimeValid THEN
+    LoadError := TRUE;
+    ClearanceErrorText := 'Die inventory or plan changed';
+  END_IF;
+END_IF;
+
+IF ((Phase = 2) OR (Phase = 4)) AND NOT LoadError THEN
+  IF ShiftState = 0 THEN
+    IF ((Phase = 2) AND (ShiftIndex = 0)) OR
+       ((Phase = 4) AND (ShiftIndex > ShiftCount)) THEN
+      IF Phase = 2 THEN
+        Phase := 3;
+      ELSE
+        Phase := 5;
+      END_IF;
+    ELSE
+      ShiftActiveRow := ShiftRow[ShiftIndex];
+      ShiftDrawer := InventoryDrawer[ShiftActiveRow];
+      ShiftSlot := InventorySlot[ShiftActiveRow];
+      ShiftExpectedName := InventorySnapshot[ShiftActiveRow,3];
+      ShiftExpectedZ := InventorySnapshot[ShiftActiveRow,6];
+      ShiftExpectedWidth := InventorySnapshot[ShiftActiveRow,7];
+      ShiftSourceZ := STRING_TO_LREAL(ShiftExpectedZ) + ShiftZOffset;
+      IF Phase = 2 THEN
+        ShiftTargetZ := Center[ShiftActiveRow] + INT_TO_LREAL(ShiftDirection) * 5.0;
+      ELSE
+        ShiftTargetZ := Center[ShiftActiveRow];
+      END_IF;
+      ShiftDone := FALSE;
+      ShiftError := FALSE;
+      ShiftState := 10;
+    END_IF;
+  END_IF;
+  IF ShiftState <> 0 THEN
+    CASE ShiftState OF
+  10:
+    Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
+    Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+    Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+    Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := NOT Fmsc_PLC_IO.Shuttle_Pin1_Inside;
+    IF Fmsc_PLC_IO.Shuttle_Pin1_Inside THEN
+      Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
+      ShiftState := 11;
+    END_IF;
+  11:
+    Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+    Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := NOT Fmsc_PLC_IO.Shuttle_Pin2_Inside;
+    IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
+      Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+      ShiftState := 20;
+    END_IF;
+  20:
+    arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+    arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+    ShiftState := 21;
+  21:
+    IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
+      arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+      ShiftState := 30;
+    ELSE
+      arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+    END_IF;
+  30:
+    arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(DDrawerParam5[ShiftDrawer]);
+    arAxes[EN_Axes.ATC_Z].TargetPos := ShiftSourceZ;
+    arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+    arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+    ShiftState := 31;
+  31:
+    IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
+      arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+    ELSE
+      arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
+    END_IF;
+    IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps THEN
+      arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+    ELSE
+      arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+    END_IF;
+    IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
+       (NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs) AND
+       (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps) AND
+       (ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps) THEN
+      ShiftState := 40;
+    END_IF;
+  40:
+    arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(DDrawerParam7[ShiftDrawer]);
+    arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+    ShiftState := 41;
+  41:
+    IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
+      arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+      ShiftState := 50;
+    ELSE
+      arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+    END_IF;
+  50:
+    Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
+    Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := TRUE;
+    IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+      Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
+      ShiftState := 60;
+    END_IF;
+  60:
+    Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
+    Fmsc_PLC_IO.Press_Lower_ClampOn := FALSE;
+    IF ShiftClampOffTimer.Q AND NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND
+       NOT Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
+      ShiftState := 70;
+    END_IF;
+  70:
+    Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+    Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := TRUE;
+    IF Fmsc_PLC_IO.Shuttle_Pin2_Outside THEN
+      Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+      ShiftState := 80;
+    END_IF;
+  80:
+    IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND Fmsc_PLC_IO.Shuttle_Pin2_Outside AND
+       NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND NOT Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
+      arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity :=
+        (Retain_ZParameters[1] * Retain_ZParameters[2]) / 100;
+      arAxes[EN_Axes.ATC_Z].TargetPos := ShiftTargetZ;
+      arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+      ShiftState := 81;
+    END_IF;
+  81:
+    IF NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside OR NOT Fmsc_PLC_IO.Shuttle_Pin2_Outside OR
+       Fmsc_PLC_IO.Press_Upper_Clamp_Ok OR Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
+      arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+      arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
+      ShiftError := TRUE;
+    ELSIF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps THEN
+      arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+      arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
+      IF (DFields_Old[ShiftActiveRow,3] <> ShiftExpectedName) OR
+         (DFields_Old[ShiftActiveRow,6] <> ShiftExpectedZ) OR
+         (DFields_Old[ShiftActiveRow,7] <> ShiftExpectedWidth) OR
+         (DFields_Old[ShiftActiveRow,10] <> INT_TO_STRING(ShiftDrawer)) OR
+         (DFields_Old[ShiftActiveRow,11] <> INT_TO_STRING(ShiftSlot)) OR
+         NOT DieUsed[ShiftDrawer,ShiftSlot] THEN
+        ShiftError := TRUE;
+      ELSE
+        DFields_Old[ShiftActiveRow,6] := LREAL_TO_STRING(ShiftTargetZ - ShiftZOffset);
+        ShiftState := 90;
+      END_IF;
+    ELSE
+      arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+    END_IF;
+  90:
+    Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := FALSE;
+    Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := TRUE;
+    IF Fmsc_PLC_IO.Shuttle_Pin2_Inside THEN
+      Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
+      ShiftState := 100;
+    END_IF;
+  100:
+    Fmsc_PLC_IO.Press_Upper_ClampOn := TRUE;
+    Fmsc_PLC_IO.Press_Lower_ClampOn := TRUE;
+    IF ShiftClampOnTimer.Q AND Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND
+       Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
+      ShiftState := 110;
+    END_IF;
+  110:
+    Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
+    Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := TRUE;
+    IF Fmsc_PLC_IO.Shuttle_Pin1_Inside THEN
+      Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
+      ShiftState := 120;
+    END_IF;
+  120:
+    arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[4]);
+    arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+    ShiftState := 121;
+  121:
+    IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
+      arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+      ShiftState := 130;
+    ELSE
+      arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
+    END_IF;
+  130:
+    ShiftDone := TRUE;
+  ELSE
+    ShiftError := TRUE;
+END_CASE;
+    IF ShiftError THEN
+      LoadError := TRUE;
+      ClearanceErrorText := 'Die shift interrupted or inventory changed';
+    ELSIF ShiftDone THEN
+      FOR j := 1 TO 12 DO
+        InventorySnapshot[ShiftActiveRow,j] := DFields_Old[ShiftActiveRow,j];
+      END_FOR;
+      IF Phase = 2 THEN
+        ShiftIndex := ShiftIndex - 1;
+      ELSE
+        ShiftIndex := ShiftIndex + 1;
+      END_IF;
+      ShiftState := 0;
+      ShiftDone := FALSE;
+    ELSIF ShiftState = 90 THEN
+      InventorySnapshot[ShiftActiveRow,6] := DFields_Old[ShiftActiveRow,6];
+    END_IF;
+  END_IF;
+END_IF;
+END_IF;
+END_IF;
+IF initiated AND LoadError THEN
+  arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
+  LoadBusy := FALSE;
+  LoadDone := FALSE;
+  initiated := FALSE;
+  General_Stop := TRUE;
+  lastStartCmd := LoadStartCmd;
+  RETURN;
+END_IF;
+IF initiated AND ((Phase = 1) OR (Phase = 2) OR (Phase = 4)) THEN
+  lastStartCmd := LoadStartCmd;
+  RETURN;
+END_IF;
 
 (* ============================================================ *)
 (* Warehouse macro states: LOAD dies (WH engine)                *)
@@ -385,7 +1004,7 @@ IF (Local_WareHouse_State = WareHouse_States.L_DDrawer_pickup_starting) OR
       DLoad_WH_SubState.DLD_L09_SAMERACK_R_TO_DRAWER_WAIT:
         IF (NOT arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs) AND
            (ABS(arAxes[EN_Axes.ATC_R].ActualPos - arAxes[EN_Axes.ATC_R].TargetPos) > WH_Eps) THEN
-          DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L09_SAMERACK_R_TO_DRAWER_REQ;
+          arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := TRUE;
         END_IF;
 
         IF ABS(arAxes[EN_Axes.ATC_R].ActualPos - arAxes[EN_Axes.ATC_R].TargetPos) <= WH_Eps THEN
@@ -416,7 +1035,7 @@ IF (Local_WareHouse_State = WareHouse_States.L_DDrawer_pickup_starting) OR
       DLoad_WH_SubState.DLD_L09_RACKCHANGE_R_TO_SAFE_WAIT:
         IF (NOT arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs) AND
            (ABS(arAxes[EN_Axes.ATC_R].ActualPos - arAxes[EN_Axes.ATC_R].TargetPos) > WH_Eps) THEN
-          DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L09_RACKCHANGE_R_TO_SAFE_REQ;
+          arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := TRUE;
         END_IF;
 
         IF ABS(arAxes[EN_Axes.ATC_R].ActualPos - arAxes[EN_Axes.ATC_R].TargetPos) <= WH_Eps THEN
@@ -469,7 +1088,7 @@ IF (Local_WareHouse_State = WareHouse_States.L_DDrawer_pickup_starting) OR
       DLoad_WH_SubState.DLD_L09_RACKCHANGE_X_TO_CURRENT_DRAWER_WAIT:
         IF (NOT arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs) AND
            (ABS(arAxes[EN_Axes.ATC_X].ActualPos - arAxes[EN_Axes.ATC_X].TargetPos) > WH_Eps) THEN
-          DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L09_RACKCHANGE_X_TO_CURRENT_DRAWER_REQ;
+          arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := TRUE;
         END_IF;
 
         IF ABS(arAxes[EN_Axes.ATC_X].ActualPos - arAxes[EN_Axes.ATC_X].TargetPos) <= WH_Eps THEN
@@ -491,7 +1110,7 @@ IF (Local_WareHouse_State = WareHouse_States.L_DDrawer_pickup_starting) OR
       DLoad_WH_SubState.DLD_L09_RACKCHANGE_R_TO_DROP_WAIT:
         IF (NOT arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs) AND
            (ABS(arAxes[EN_Axes.ATC_R].ActualPos - arAxes[EN_Axes.ATC_R].TargetPos) > WH_Eps) THEN
-          DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L09_RACKCHANGE_R_TO_DROP_REQ;
+          arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := TRUE;
         END_IF;
 
         IF ABS(arAxes[EN_Axes.ATC_R].ActualPos - arAxes[EN_Axes.ATC_R].TargetPos) <= WH_Eps THEN
@@ -566,7 +1185,7 @@ IF (Local_WareHouse_State = WareHouse_States.L_DDrawer_pickup_starting) OR
       DLoad_WH_SubState.DLD_L09_R_TO_PICKUP_WAIT:
         IF (NOT arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs) AND
            (ABS(arAxes[EN_Axes.ATC_R].ActualPos - (-10.0)) > WH_Eps) THEN
-          DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L09_R_TO_PICKUP_REQ;
+          arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := TRUE;
         END_IF;
 
         IF ABS(arAxes[EN_Axes.ATC_R].ActualPos - (-10.0)) <= WH_Eps THEN
@@ -600,7 +1219,7 @@ IF (Local_WareHouse_State = WareHouse_States.L_DDrawer_pickup_starting) OR
       DLoad_WH_SubState.DLD_L09_X_TO_DRAWER_WAIT:
         IF (NOT arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs) AND
            (ABS(arAxes[EN_Axes.ATC_X].ActualPos - arAxes[EN_Axes.ATC_X].TargetPos) > WH_Eps) THEN
-          DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L09_X_TO_DRAWER_REQ;
+          arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := TRUE;
         END_IF;
 
         IF ABS(arAxes[EN_Axes.ATC_X].ActualPos - arAxes[EN_Axes.ATC_X].TargetPos) <= WH_Eps THEN
@@ -623,7 +1242,7 @@ IF (Local_WareHouse_State = WareHouse_States.L_DDrawer_pickup_starting) OR
       DLoad_WH_SubState.DLD_L09_R_LIFT_WAIT:
         IF (NOT arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs) AND
            (ABS(arAxes[EN_Axes.ATC_R].ActualPos - arAxes[EN_Axes.ATC_R].TargetPos) > WH_Eps) THEN
-          DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L09_R_LIFT_REQ;
+          arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := TRUE;
         END_IF;
 
         IF arAxes[EN_Axes.ATC_R].ActualPos >= TO_LREAL(Retain_RParameters[7]) THEN
@@ -700,7 +1319,7 @@ IF (Local_WareHouse_State = WareHouse_States.L_DDrawer_pickup_starting) OR
       DLoad_WH_SubState.DLD_L10_X_TO_PICKPOS_WAIT:
         IF (NOT arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs) AND
            (ABS(arAxes[EN_Axes.ATC_X].ActualPos - arAxes[EN_Axes.ATC_X].TargetPos) > WH_Eps) THEN
-          DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L10_X_TO_PICKPOS_REQ;
+          arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := TRUE;
         END_IF;
 
         IF ABS(arAxes[EN_Axes.ATC_X].ActualPos - arAxes[EN_Axes.ATC_X].TargetPos) <= WH_Eps THEN
@@ -735,7 +1354,7 @@ IF (Local_WareHouse_State = WareHouse_States.L_DDrawer_pickup_starting) OR
       DLoad_WH_SubState.DLD_L10_R_TO_PICKPOS_WAIT:
         IF (NOT arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs) AND
            (ABS(arAxes[EN_Axes.ATC_R].ActualPos - arAxes[EN_Axes.ATC_R].TargetPos) > WH_Eps) THEN
-          DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L10_R_TO_PICKPOS_REQ;
+          arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := TRUE;
         END_IF;
 
         IF ABS(arAxes[EN_Axes.ATC_R].ActualPos - arAxes[EN_Axes.ATC_R].TargetPos) <= WH_Eps THEN
@@ -855,12 +1474,12 @@ IF LoadStartCmd THEN
         DLoad_SH_SubState.DLD_L10_Z_DR_TO_WH_PICKPOS_WAIT:
           IF (NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) > WH_Eps) THEN
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L10_Z_DR_TO_WH_PICKPOS_REQ;
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L10_Z_DR_TO_WH_PICKPOS_REQ;
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= WH_Eps THEN
@@ -908,7 +1527,7 @@ IF LoadStartCmd THEN
         DLoad_SH_SubState.DLD_L10_DX_TO_WH_DRAWER_ALIGN_WAIT:
           IF (NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) > WH_Eps) THEN
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L10_DX_TO_WH_DRAWER_ALIGN_REQ;
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
@@ -971,7 +1590,7 @@ IF LoadStartCmd THEN
         DLoad_SH_SubState.DLD_L11_DR_PICK_FROM_WH_WAIT:
           IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L11_DR_PICK_FROM_WH_REQ;
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
@@ -1013,7 +1632,7 @@ IF LoadStartCmd THEN
         DLoad_SH_SubState.DLD_L12_DX_TO_SAFE_WAIT:
           IF (NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) > WH_Eps) THEN
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L12_DX_TO_SAFE_REQ;
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
@@ -1054,7 +1673,7 @@ IF LoadStartCmd THEN
 
             tmpInt := STRING_TO_INT(Retain_ATCLoadDieList[Current_DieIndex,2]);
 
-            arAxes[EN_Axes.ATC_Z].TargetPos := STRING_TO_LREAL(Retain_LoadDieList[Current_DieIndex,6]) + REAL_TO_LREAL(Retain_ZParameters[19]);
+            arAxes[EN_Axes.ATC_Z].TargetPos := InsertCenter;
             //arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(DDrawerParam5[tmpInt]);
 
             arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
@@ -1073,7 +1692,7 @@ IF LoadStartCmd THEN
         DLoad_SH_SubState.DLD_L16_Z_DR_TO_PRESS_LOADPOS_WAIT:
           IF (NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) > WH_Eps) THEN
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L16_Z_DR_TO_PRESS_LOADPOS_REQ;
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
           END_IF;
 
 //           IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
@@ -1116,7 +1735,7 @@ IF LoadStartCmd THEN
         DLoad_SH_SubState.DLD_L16_DX_TO_PRESS_ALIGN_WAIT:
           IF (NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) > WH_Eps) THEN
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L16_DX_TO_PRESS_ALIGN_REQ;
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
@@ -1170,7 +1789,7 @@ IF LoadStartCmd THEN
         DLoad_SH_SubState.DLD_L17_DR_INSERT_TO_PRESS_WAIT:
           IF (NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) > WH_Eps) THEN
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L17_DR_INSERT_TO_PRESS_REQ;
+            arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= WH_Eps THEN
@@ -1179,7 +1798,36 @@ IF LoadStartCmd THEN
             SH_DR_MoveRequested := FALSE;
             SH_DR_Done := TRUE;
 
-			DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L17_PIN2_INSIDE_CMD;
+            IF ABS(InsertCenter - TargetCenter) <= WH_Eps THEN
+              DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L17_PIN2_INSIDE_CMD;
+            ELSE
+              DLoad_SH_SubStates := DLoad_SH_SubState.DLD_CLEAR_FINAL_SLIDE_REQ;
+            END_IF;
+          END_IF;
+
+        DLoad_SH_SubState.DLD_CLEAR_FINAL_SLIDE_REQ:
+          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND Fmsc_PLC_IO.Shuttle_Pin2_Outside AND
+             NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND NOT Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
+            arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity :=
+              (Retain_ZParameters[1] * Retain_ZParameters[2]) / 100;
+            arAxes[EN_Axes.ATC_Z].TargetPos := TargetCenter;
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
+            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_CLEAR_FINAL_SLIDE_WAIT;
+          END_IF;
+
+        DLoad_SH_SubState.DLD_CLEAR_FINAL_SLIDE_WAIT:
+          IF NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside OR NOT Fmsc_PLC_IO.Shuttle_Pin2_Outside OR
+             Fmsc_PLC_IO.Press_Upper_Clamp_Ok OR Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+            arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
+            LoadError := TRUE;
+            ClearanceErrorText := 'Die final slide feedback lost';
+          ELSIF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - TargetCenter) <= WH_Eps THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+            arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
+            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L17_PIN2_INSIDE_CMD;
+          ELSIF NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs THEN
+            arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
           END_IF;
 
         DLoad_SH_SubState.DLD_L17_PIN2_INSIDE_CMD:
@@ -1231,7 +1879,7 @@ IF LoadStartCmd THEN
         DLoad_SH_SubState.DLD_L17_DX_TO_SAFE_WAIT:
           IF (NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs) AND
              (ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) > WH_Eps) THEN
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L17_DX_TO_SAFE_REQ;
+            arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
           END_IF;
 
           IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= WH_Eps THEN
@@ -1243,7 +1891,7 @@ IF LoadStartCmd THEN
           END_IF;
 
         DLoad_SH_SubState.DLD_L17_DONE:
-	
+          IF NOT TargetCommitted THEN
           tmpInt2 := 0;
           IF Retain_LoadDieList[Current_DieIndex,12] <> '' THEN
             tmpInt2 := STRING_TO_INT(Retain_LoadDieList[Current_DieIndex,12]);
@@ -1267,8 +1915,19 @@ IF LoadStartCmd THEN
             END_IF;
           END_IF;
 
-          Current_DieIndex := Current_DieIndex + 1;
           Current_Die_Count := Current_Die_Count + 1;
+          FOR j := 1 TO 12 DO
+            InventorySnapshot[TargetRow,j] := DFields_Old[TargetRow,j];
+          END_FOR;
+          Present[TargetRow] := TRUE;
+          InventoryDrawer[TargetRow] := TargetDrawer;
+          InventorySlot[TargetRow] := TargetSlot;
+          TargetCommitted := TRUE;
+          ShiftIndex := 1;
+          ShiftState := 0;
+          Phase := 4;
+          ELSE
+          Current_DieIndex := Current_DieIndex + 1;
 
           IF Current_DieIndex > LoadedDieCount THEN
 			deneme:=TRUE;
@@ -1318,6 +1977,7 @@ IF LoadStartCmd THEN
 
             Local_Shuttle_State := Shuttle_States.L_Shuttle_starts_DPick_Up;
             DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L10_INIT;
+          END_IF;
           END_IF;
 
       ELSE

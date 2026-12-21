@@ -1,0 +1,20 @@
+Die_Loading icin DLoad_SH_SubState enumuna eklenecek uyeler:
+
+    DLD_CLEAR_FINAL_SLIDE_REQ
+    DLD_CLEAR_FINAL_SLIDE_WAIT
+
+Mevcut enum uyelerinin sayisal degerlerini degistirmeyin. Bu iki uye icin
+mevcut enumda kullanilmayan farkli degerler secin.
+
+Die_Loading V2, CODESYS derlemesi, tum PLC scan/sensor senaryolari ve
+makine emniyeti test edilmeden makinede calistirilmamalidir. Python testleri
+PLC simulasyonu veya guvenlik dogrulamasi yerine gecmez.
+
+Stop/Abort pin valf komutlarini degistirmez. Fiziksel emniyetli durus,
+makinenin bagimsiz emniyet sisteminin sorumlulugundadir.
+PLC yeniden basladiginda yarim kalan bir cevrim iptal edilir. Yeniden
+baslatmadan once operator fiziksel durumu, DFields_Old, DieUsed ve sayaci
+kontrol eder; yeni plan icin yeni Start kenari gerekir.
+
+Sayisal girislerin gecerliligi, araliklari ve makine parametrelerinin
+uyumlulugu dis sistem/operator tarafindan garanti edilmelidir.
