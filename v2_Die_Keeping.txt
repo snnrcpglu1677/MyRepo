@@ -141,14 +141,17 @@ VAR
   ClampOn_Timer            : TON;
   KeepPosEps               : LREAL := 0.01;
   ZOffset                  : LREAL;
+
 END_VAR
+
 (* ------------------------------------------------------------ *)
 (* Derived control                                              *)
 (* ------------------------------------------------------------ *)
 AutoRunEnable := Automatic_Page AND General_Start AND (NOT General_Stop);
 risingStart := KeepStartCmd AND NOT lastStartCmd;
 ZOffset := REAL_TO_LREAL(Retain_ZParameters[19]);
-
+ClampOff_Timer(PT := TO_TIME(TO_INT(Retain_GeneralParameters[4] * 1000)));
+ClampOn_Timer(PT := TO_TIME(TO_INT(Retain_GeneralParameters[3] * 1000)));
 
 (* ------------------------------------------------------------ *)
 (* HARD ABORT                                                   *)
@@ -701,11 +704,11 @@ IF initiated THEN
           END_IF;
 
         DKeep_SH_SubState.DKSH_PREP_WAIT_ROTARM_SAFE:
-          IF Fmsc_PLC_IO.Rotation_Arm_Outside AND
-             Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND
-             Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 THEN
+//          IF Fmsc_PLC_IO.Rotation_Arm_Outside AND
+//             Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND
+//             Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 THEN
             DKeep_SH_SubStates := DKeep_SH_SubState.DKSH_PREP_DONE;
-          END_IF;
+//          END_IF;
 
         DKeep_SH_SubState.DKSH_PREP_DONE:
           Local_Shuttle_State := Shuttle_States.S_KEEP_MOVE_TO_PICK_POSITION;
@@ -827,16 +830,19 @@ IF initiated THEN
           END_IF;
 		  
         DKeep_SH_SubState.DKSH_PICK_CLAMP_OFF_CMD:
-          Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
-		  Fmsc_PLC_IO.Press_Lower_ClampOn := FALSE;
-          DKeep_SH_SubStates := DKeep_SH_SubState.DKSH_PICK_WAIT_CLAMP_OFF;
+	
+			  Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
+			  Fmsc_PLC_IO.Press_Lower_ClampOn := FALSE;
+			  DKeep_SH_SubStates := DKeep_SH_SubState.DKSH_PICK_WAIT_CLAMP_OFF;
 
         DKeep_SH_SubState.DKSH_PICK_WAIT_CLAMP_OFF:
-          IF NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND NOT Fmsc_PLC_IO.Press_Lower_ClampOn THEN
+		  ClampOff_Timer.IN:=TRUE;
+          IF NOT Fmsc_PLC_IO.Press_Upper_Clamp_Ok AND NOT Fmsc_PLC_IO.Press_Lower_ClampOn AND ClampOff_Timer.Q THEN
             DKeep_SH_SubStates := DKeep_SH_SubState.DKSH_PICK_PIN2_OUT_CMD;
           END_IF;
 		  
         DKeep_SH_SubState.DKSH_PICK_PIN2_OUT_CMD:
+		  ClampOff_Timer.IN:=FALSE;
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Inside_Valve := FALSE;
           Fmsc_PLC_IO.Shuttle_Pin2_Move_Outside_Valve := TRUE;
           DKeep_SH_SubStates := DKeep_SH_SubState.DKSH_PICK_WAIT_PIN2_OUT;

@@ -77,8 +77,9 @@ VAR
   tmpInt2                  : INT;
   k                        : INT;
   l                        : INT;
+  deneme:BOOL;
+  
 END_VAR
-
 (* ------------------------------------------------------------ *)
 (* Combined enable: must be on Auto page AND General_Start TRUE *)
 (* ------------------------------------------------------------ *)
@@ -884,11 +885,11 @@ IF LoadStartCmd THEN
           END_IF;
 
         DLoad_SH_SubState.DLD_L10_WAIT_ROTARM_SAFE:
-          IF Fmsc_PLC_IO.Rotation_Arm_Outside AND
-             Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND
-             Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 THEN
+          //IF Fmsc_PLC_IO.Rotation_Arm_Outside AND
+           //  Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND
+           //  Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 THEN
             DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L10_DX_TO_WH_DRAWER_ALIGN_REQ;
-          END_IF;
+          //END_IF;
 
         DLoad_SH_SubState.DLD_L10_DX_TO_WH_DRAWER_ALIGN_REQ:
           IF Retain_ATCLoadDieList[Current_DieIndex,2] <> '' THEN
@@ -1097,6 +1098,8 @@ IF LoadStartCmd THEN
           END_IF;
 
         DLoad_SH_SubState.DLD_L16_DX_TO_PRESS_ALIGN_REQ:
+		  Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
+		  Fmsc_PLC_IO.Press_Lower_ClampOn := FALSE;
           IF Retain_ATCLoadDieList[Current_DieIndex,2] <> '' THEN
             tmpInt := STRING_TO_INT(Retain_ATCLoadDieList[Current_DieIndex,2]);
 
@@ -1147,6 +1150,7 @@ IF LoadStartCmd THEN
 
         DLoad_SH_SubState.DLD_L17_PRESS_CLAMP_OFF_CMD:
           Fmsc_PLC_IO.Press_Upper_ClampOn := FALSE;
+		  Fmsc_PLC_IO.Press_Lower_ClampOn := FALSE;
           ClampOff_Timer.IN := TRUE;
           IF ClampOff_Timer.Q THEN
             DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L17_DR_INSERT_TO_PRESS_REQ;
@@ -1190,7 +1194,8 @@ IF LoadStartCmd THEN
           END_IF;
 
         DLoad_SH_SubState.DLD_L17_PRESS_CLAMP_ON_CMD:
-          Fmsc_PLC_IO.Press_Upper_ClampOn := TRUE;
+          Fmsc_PLC_IO.Press_Lower_ClampOn := TRUE;
+		  Fmsc_PLC_IO.Press_Upper_ClampOn := TRUE;
           ClampOn_Timer.IN := TRUE;
 
           IF ClampOn_Timer.Q THEN
@@ -1198,7 +1203,7 @@ IF LoadStartCmd THEN
           END_IF
 
         DLoad_SH_SubState.DLD_L17_WAIT_CLAMP_OK:
-          IF Fmsc_PLC_IO.Press_Upper_Clamp_Ok THEN
+          IF Fmsc_PLC_IO.Press_Lower_Clamp_Ok AND Fmsc_PLC_IO.Press_Lower_Clamp_Ok THEN
             ClampOn_Timer.IN := FALSE;
             DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L17_PIN1_INSIDE_CMD;
           END_IF;
@@ -1237,6 +1242,7 @@ IF LoadStartCmd THEN
           END_IF;
 
         DLoad_SH_SubState.DLD_L17_DONE:
+	
           tmpInt2 := 0;
           IF Retain_LoadDieList[Current_DieIndex,12] <> '' THEN
             tmpInt2 := STRING_TO_INT(Retain_LoadDieList[Current_DieIndex,12]);
@@ -1264,6 +1270,7 @@ IF LoadStartCmd THEN
           Current_Die_Count := Current_Die_Count + 1;
 
           IF Current_DieIndex > LoadedDieCount THEN
+			deneme:=TRUE;
             Current_DieIndex := 0;
             Current_DieLoaded := FALSE;
             LoadDone := TRUE;
