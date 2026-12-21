@@ -1,5 +1,5 @@
-(* V4 INCELEME TASLAGI: PLC entegrasyonu dogrulanmadi; makinede kullanmayin.
-   CODESYS derlemesi ve makine guvenlik dogrulamasi gereklidir.
+(* Punch_Relocate_SubDraggKeep V4.
+   Tam PLC cevrimi ve makine guvenligi dogrulanmamistir.
    CMD bir PLC cevrimlik pulse'tir. Done/Error yeni CMD veya Stop ile temizlenir.
    Abkant uzerindeki bir drag punch'i cekmeceye gitmeden yeni Z konumuna surukler.
    Punch sayaci, PunchUsed ve OldAssignedDrawer/Slot degismez; yalnizca
@@ -427,4 +427,4 @@ IF Error AND Active THEN
   arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
 END_IF;
 
-(* Punch_Relocate_SubDraggKeep V4 inceleme taslagi. *)
+(* Punch_Relocate_SubDraggKeep V4. *)

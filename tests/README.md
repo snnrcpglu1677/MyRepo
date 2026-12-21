@@ -2,7 +2,14 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
-## Relocate V23 inceleme taslağı
+## Ardışık programlar
+
+`test_successive_programs.py`, boş abkanttan başlayan ardışık programlarda
+Changer ve State Machine ST gövdelerini ve seçili planlayıcı parçalarını
+çalıştırır. İşçi bitişleri ve envanter yazımları modellenir; tam PLC/FB
+entegrasyon testi değildir. Ayrıntılar: `Punch_Ardisik_Program_Test_Raporu.md`.
+
+## Relocate V23
 
 Planlayıcının ve seçili worker durumlarının ST alt kümesi simüle edilir;
 90 operasyon sınırı, komşu zinciri, bazı sensör koşulları ve örnek karma
@@ -24,13 +31,13 @@ PLC veya fiziksel makine testi değildir.
 Seçili shuttle state'leri clamp OFF sensörleri, arm teslim sırası ve
 rotation pickup hedefleri için simüle edilir; PLC veya makine testi değildir.
 
-## Punch Keeping V11
+## Punch Keeping V13: temel hareketler
 
 Seçili ST state'leri DX safety, pick-place DR mesafeleri ve kesintide aktif
 eksen isteklerinin kesilip idle'a geçilmesi için simüle edilir. PLC veya
 fiziksel makine testi değildir.
 
-## Punch Keeping V12
+## Punch Keeping V13: yer açma
 
 Seçili ST state'leri; kaynak punch'ın yer açma amacıyla kaydırılmaması,
 iki tarafın uygunluğu, zincir açma/geri alma, final ve buffer yerleştirme,
@@ -43,12 +50,12 @@ Mevcut state simülasyonları yeni sürümlerde yeniden çalıştırılır; ek o
 plan adımlarının sırası, fiziksel Z, direct/drag kimliği, indeks ilerlemesi,
 buffer ve geçersiz plan durumları kontrol edilir. PLC veya makine testi değildir.
 
-## SubDraggKeep V3
+## SubDraggKeep V4
 
 Seçili ST state'leri DX safety hedefi ve Stop'ta bu FB'nin kullandığı eksen
 isteklerinin kesilmesi için simüle edilir; fiziksel duruş test edilmez.
 
-## SubDraggDirectRotation V2
+## SubDraggDirectRotation V3
 
 Seçili ST state'leri drag DR ön hareketi, direct teslimde kilit sırası, eksen
 hedefleri ve Stop için simüle edilir; PLC veya fiziksel makine testi değildir.
@@ -63,9 +70,9 @@ DR rampa davranışını simüle eder; PLC veya fiziksel duruş testi değildir.
 Seçili ST state'leri, Stop'ta isteklerin kesilmesi ve iki dalda sürükleme
 öncesi DR konumlandırması için simüle edilir; fiziksel hareketler test edilmez.
 
-## Direct load V7
+## Direct load V9: temel hareketler
 
-`test_punch_loading_v7.py`, V7 ST dosyasındaki seçili state'leri
+`test_punch_loading_v7.py`, güncel V9 ST dosyasındaki seçili state'leri
 çalıştırır: rotationsuz drawer → DX → Z akışı, rotation sonrası arm'dan
 çıkarma, iki DR yerleştirmesi öncesi punch unlock ve dört göreli DR
 hareketinde kesinti sonrası hedefin korunması. Yönün başlangıcı, rotation
@@ -74,9 +81,9 @@ arm 180° ve kilit koşulları beklenirken kayıt/sayaç tekrarlanmaz; ara punch
 geçişi beklemez.
 Bu testler tam PLC çevrimi, CODESYS derlemesi veya makine güvenlik testi değildir.
 
-## Direct load V8
+## Direct load V9: yer açma
 
-`test_punch_loading_v8.py`, ST planlayıcı ve seçili hareket state'lerini;
+`test_punch_loading_v8.py`, güncel V9 ST planlayıcı ve seçili hareket state'lerini;
 dört boşluk durumu, zincir sırası, sınırlar, kayıt, reset ve arm beklemesi
 için simüle eder. Tam PLC çevrimi, CODESYS derlemesi veya makine güvenlik
 testi değildir.
@@ -97,7 +104,7 @@ Beklenen işlem sırası: A kalıcı unload; B geçici unload; C geçici unload;
 B load (Z=700); C load (Z=400). C için yön değişimi gerektiği planlayıcı
 girdisine verilir; C'nin load sırasında döndürülmesi worker'ın görevidir.
 
-Test, V21 dosyasındaki planlayıcı ST kodunun sınırlı bir bölümünü Python'a
+Test, V23 dosyasındaki temel planlayıcı ST kodunun sınırlı bir bölümünü Python'a
 çevirerek çalıştırır. Preflight, dispatcher, worker hareketleri ve sensörleri
 bu senaryoda çalıştırılmaz; sonuç CODESYS derlemesi veya makine güvenlik testi
 değildir.

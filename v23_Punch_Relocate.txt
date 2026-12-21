@@ -1,10 +1,10 @@
-(* V23 INCELEME TASLAGI: PLC ENTEGRASYONU DOGRULANMADI; MAKINEDE KULLANMAYIN.
-   Bu taslak Unload V4/Load V3, taslak Keep V4 ve taslak Rotation V3 gerektirir.
-   CODESYS derlemesi, tam PLC cevrimi ve makine guvenligi dogrulanmamistir.
+(* Punch_Relocate V23: Unload V4/Load V3, Keep V4 ve Rotation V3 gerektirir.
+   Kullanici CODESYS derlemesinde hata almadigini bildirmistir.
+   Tam PLC cevrimi ve makine guvenligi dogrulanmamistir.
    V22: DX safety DX[3], direct cikarma/yerlestirme DR[5], DR hizi DR[2] sonrasi DR[1],
    clamp ON pin2 iceri alindiktan sonra,
    Stop/Abort/Reset aktifken DX/DR/Z AxisTravelRequestAbs FALSE.
-   PLC entegrasyonu, CODESYS derlemesi ve cevrim suresi dogrulanmamistir. *)
+   PLC entegrasyonu ve cevrim suresi tarafimizca dogrulanmamistir. *)
 (* Islem protokolu:
    - DragUnloadRequest / DragLoadRequest / DragKeepRequest Done veya Error gelene kadar TRUE'dur.
      PLC bu isteklerden CMD P-trigger uretir. Worker Done/Error yeni CMD veya
@@ -408,6 +408,7 @@ IF Abort_Cycle OR General_Stop OR
 
   initiated := FALSE;
   lastStartCmd := RelocateStartCmd;
+  (* Punch_Relocate V23. *)
   Current_PunchIndex := 0;
   RelocateCount := 0;
 

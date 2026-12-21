@@ -6,9 +6,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from test_v21_rotation_planner import Matrix, compile_st_subset
+from trace_fixture import ensure_trace
 
 
-SOURCE = (Path(__file__).resolve().parents[1] / "v7_Punch_Loading.txt").read_text()
+SOURCE = (Path(__file__).resolve().parents[1] / "v9_Punch_Loading.txt").read_text()
 
 
 class Names:
@@ -17,6 +18,7 @@ class Names:
 
 
 def state(name, env, group="PLoad_SH_SubState"):
+    ensure_trace(env)
     match = re.search(
         r"^\s*" + group + r"\." + name
         + r":\s*\n(.*?)(?=^\s*" + group + r"\.\w+:|^\s{6}ELSE\s*$)",
@@ -42,10 +44,10 @@ def fixture(rotation):
     atc = Matrix(15, 5)
     offsets = Matrix(16, 5, 0.0)
     load[1, 2], load[1, 3], load[1, 8] = "0", "punch", rotation
-    load[1, 6], load[1, 10], load[1, 11], load[1, 12] = "500", "4", "1", "1"
+    load[1, 6], load[1, 7], load[1, 10], load[1, 11], load[1, 12] = "500", "100", "4", "1", "1"
     atc[1, 2], atc[1, 3] = "4", "1"
     target, old = Matrix(15, 12), Matrix(15, 12)
-    target[1, 3], target[1, 8] = "punch", rotation
+    target[1, 3], target[1, 6], target[1, 7], target[1, 8] = "punch", "500", "100", rotation
     return {"arAxes": axes, "EN_Axes": Names(), "PLoad_SH_SubState": Names(),
             "PLoad_WH_SubState": Names(), "PLoad_RotArm_SubState": Names(),
             "Shuttle_States": Names(), "WareHouse_States": Names(),
@@ -57,6 +59,13 @@ def fixture(rotation):
             "PFields": target, "PFields_Old": old,
             "PunchHoleOffset": offsets, "PunchUsed": Matrix(16, 5, False),
             "Current_PunchIndex": 1, "RotArm_ReadyForLoad": True,
+            "ClearanceTargetDrawer": 4, "ClearanceTargetSlot": 1,
+            "ClearanceTargetRow": 1, "ClearanceTargetName": "punch",
+            "ClearanceTargetProgramZ": "500", "ClearanceTargetWidthText": "100",
+            "ClearanceFinalZ": 510, "ClearanceInsertZ": 510, "ClearanceInsertOffset": 0,
+            "ClearancePlanReady": True, "ClearanceLower": 0, "ClearanceUpper": 0,
+            "ClearanceUsedAtPlan": [False] * 16, "ClearanceShiftCount": 0,
+            "ClearanceRestoreDone": True,
             "Local_RotArm_State": "L_RotArm_Ready_For_Load",
             "PhysicalRotation": "", "RotationCycleRequested": False,
             "RotationRecordError": False, "PunchRecordCommitted": False, "LoadedPunchCount": 1,
@@ -265,6 +274,10 @@ class DirectLoadingTests(unittest.TestCase):
         exec(compile_st_subset(fragment), scope)
         env.update(scope["preflight"](env))
         self.assertFalse(env["PunchRecordCommitted"])
+        for col in (3, 6, 7):
+            env["Retain_LoadPunchList"][2, col] = env["Retain_LoadPunchList"][1, col]
+            env["PFields"][2, col] = env["PFields"][1, col]
+        env["ClearanceTargetRow"], env["ClearanceTargetSlot"] = 2, 2
         state("PLD_L10_DONE", env)
         state("PLD_L17_DONE", env)
         self.assertEqual(env["Current_Punch_Count"], 2)

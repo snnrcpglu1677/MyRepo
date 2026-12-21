@@ -155,9 +155,9 @@ def fixture(tools, stored, lower=0, upper=1000):
     return env
 
 
-SOURCE = (Path(__file__).resolve().parents[1] / "v22_Punch_Relocate.txt").read_text()
+SOURCE = (Path(__file__).resolve().parents[1] / "v23_Punch_Relocate.txt").read_text()
 fragment = SOURCE.split("(* V20 physical operation planning. *)", 1)[1]
-fragment = fragment.split("      IF NOT VValid THEN\n        PlanValid := FALSE", 1)[0]
+fragment = fragment.split("(* BEGIN V23 CLEARANCE EXPANSION *)", 1)[0]
 fragment = re.sub(r"\(\*.*?\*\)", "", fragment, flags=re.S)
 scope = {"MAX": max, "MIN": min, "ABS": abs}
 exec(compile_st_subset(fragment), scope)

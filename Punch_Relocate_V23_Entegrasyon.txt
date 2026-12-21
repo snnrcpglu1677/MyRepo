@@ -1,13 +1,12 @@
-PUNCH RELOCATE V23 - INCELEME TASLAGI
+PUNCH RELOCATE V23 - ENTEGRASYON
 
-Uc FB, PLC entegrasyonu ve CODESYS derlemesi dogrulanmamis taslaktir.
-Makinede kullanmayin. Bu notlar PLC baglantisinin veya makine guvenliginin
-dogrulandigi anlamina gelmez.
+Kullanici CODESYS'e aktarimda derleme hatasi almadigini bildirmistir.
+Bu notlar tam PLC cevriminin veya makine guvenliginin dogrulandigi anlamina gelmez.
 
 Ilgili dosyalar:
-- DRAFT_v23_Punch_Relocate.txt
-- DRAFT_v4_Punch_Relocate_SubDraggKeep.txt
-- DRAFT_v3_Punch_SubDraggDirectRotation.txt
+- v23_Punch_Relocate.txt
+- v4_Punch_Relocate_SubDraggKeep.txt
+- v3_Punch_SubDraggDirectRotation.txt
 
 Mevcut enumlari silmeden asagidaki uyeleri ekleyin. Projedeki enum tanimlari
 gorulmedigi icin sayisal degerler verilmemistir. Var olan degerleri koruyun;
@@ -66,7 +65,7 @@ Direct komsu ve normal direct shuttle ust clamp, drag komsu ust ve alt clamp
 kullanir. Rotation worker'in mevcut ust+alt clamp duzeni korunur. Clamp_Ok
 FALSE ve sure, clamp'in fiziksel olarak tamamen acildigini bagimsiz dogrulamaz.
 
-Yayin oncesi CODESYS derlemesi, tum enum/global/cagri yeri baglantilari,
+Makine kullanimi oncesi tum enum/global/cagri yeri baglantilari,
 Stop/Abort/Reset/pause ve kesinti sonrasi envanter, eksen ve clamp interlocklari,
 tarama/cevrim suresi ile dijital ikiz veya guvenli devreye alma testleri
 yetkili ekipce dogrulanmalidir. Testler fiziksel emniyet kaniti degildir.

@@ -8,7 +8,7 @@ class KeepingV12BaselineTests(baseline.PunchKeepingTests):
     @classmethod
     def setUpClass(cls):
         cls.original_source = baseline.SOURCE
-        baseline.SOURCE = (Path(__file__).resolve().parents[1] / "v12_Punch_Keeping.txt").read_text()
+        baseline.SOURCE = (Path(__file__).resolve().parents[1] / "v13_Punch_Keeping.txt").read_text()
 
     @classmethod
     def tearDownClass(cls):

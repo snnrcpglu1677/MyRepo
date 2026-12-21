@@ -7,9 +7,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from test_v21_rotation_planner import Matrix, compile_st_subset
+from trace_fixture import ensure_trace
 
 
-SOURCE = (Path(__file__).resolve().parents[1] / "v8_Punch_Loading.txt").read_text()
+SOURCE = (Path(__file__).resolve().parents[1] / "v9_Punch_Loading.txt").read_text()
 
 
 class Names:
@@ -25,6 +26,7 @@ def integer(text):
 
 
 def state(name, env):
+    ensure_trace(env)
     match = re.search(
         r"^\s*PLoad_SH_SubState\." + name
         + r":\s*\n(.*?)(?=^\s*PLoad_SH_SubState\.\w+:|^\s{6}ELSE\s*$)",

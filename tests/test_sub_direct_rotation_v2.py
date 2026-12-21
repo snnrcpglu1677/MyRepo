@@ -9,7 +9,7 @@ from test_v21_rotation_planner import compile_st_subset
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "v2_Punch_SubDraggDirectRotation.txt").read_text()
+SOURCE = (ROOT / "v3_Punch_SubDraggDirectRotation.txt").read_text()
 
 
 class Names:

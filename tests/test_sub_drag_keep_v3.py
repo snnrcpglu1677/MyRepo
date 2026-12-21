@@ -9,7 +9,7 @@ from test_v21_rotation_planner import compile_st_subset
 
 
 SOURCE = (Path(__file__).resolve().parents[1] /
-          "v3_Punch_Relocate_SubDraggKeep.txt").read_text()
+          "v4_Punch_Relocate_SubDraggKeep.txt").read_text()
 
 
 class Names:
@@ -47,6 +47,7 @@ class KeepTests(unittest.TestCase):
                                                AxisAutoSetVelocity=12)
                         for name in commanded}
                 env = {"arAxes": axes, "EN_Axes": Names(), "Active": active,
+                       "ClearanceShift": False,
                        "Retain_ZParameters": [0, 100],
                        "Punch_Relocate_SH_SubDrKeep_SubState": Names(),
                        "PRelocate_RotArm_SubDrKeep_SubState": Names()}

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 from test_v21_rotation_planner import Matrix, Tool, compile_st_subset, fixture
 
-source = (ROOT / "DRAFT_v23_Punch_Relocate.txt").read_text()
+source = (ROOT / "v23_Punch_Relocate.txt").read_text()
 fragment = source.split("(* BEGIN V23 CLEARANCE EXPANSION *)")[1]
 fragment = fragment.split("(* END V23 CLEARANCE EXPANSION *)")[0]
 fragment = re.sub(r"\(\*.*?\*\)", "", fragment, flags=re.S)

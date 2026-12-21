@@ -10,9 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 from test_v21_rotation_planner import Matrix, compile_st_subset
 
-KEEP = (ROOT / "DRAFT_v4_Punch_Relocate_SubDraggKeep.txt").read_text()
-ROT = (ROOT / "DRAFT_v3_Punch_SubDraggDirectRotation.txt").read_text()
-MAIN = (ROOT / "DRAFT_v23_Punch_Relocate.txt").read_text()
+KEEP = (ROOT / "v4_Punch_Relocate_SubDraggKeep.txt").read_text()
+ROT = (ROOT / "v3_Punch_SubDraggDirectRotation.txt").read_text()
+MAIN = (ROOT / "v23_Punch_Relocate.txt").read_text()
 
 
 class Names:

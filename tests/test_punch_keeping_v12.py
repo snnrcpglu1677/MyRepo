@@ -9,8 +9,9 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 from test_v21_rotation_planner import Matrix, compile_st_subset
+from trace_fixture import ensure_trace
 
-SOURCE = (ROOT / "v12_Punch_Keeping.txt").read_text()
+SOURCE = (ROOT / "v13_Punch_Keeping.txt").read_text()
 text = SOURCE.split("PKeep_SH_SubState.PKSH_CLEAR_ANALYZE_TARGET:", 1)[1]
 text = text.split("          IF PlanValid THEN", 1)[0]
 text = re.sub(r"\(\*.*?\*\)", "", text, flags=re.S)
@@ -24,6 +25,7 @@ class Names:
 
 
 def state(name, env):
+    ensure_trace(env)
     match = re.search(
         r"^\s*PKeep_SH_SubState\." + name +
         r":\s*\n(.*?)(?=^\s*PKeep_SH_SubState\.\w+:|^\s{8}ELSE\s*$)",

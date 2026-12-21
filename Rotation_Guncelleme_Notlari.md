@@ -1,5 +1,10 @@
 # Rotation Güncelleme Notları (toplu güncelleme bekliyor)
 
+**Tarihsel not:** Aşağıdaki sürüm ve taslak durumları hazırlandıkları döneme
+aittir. Güncel Relocate V23/alt FB entegrasyonu için
+`Punch_Relocate_V23_Entegrasyon.txt`, Python test kapsamı için
+`Punch_Ardisik_Program_Test_Raporu.md` esas alınmalıdır.
+
 Durum: PunchChanger V16, State Machine V4, Punch_Unloading V6,
 Punch_DraggUnload V7 ve Punch_DraggLoad V3 kullanıcının CODESYS projesine
 aktarıldı. Relocate V21 planlayıcısı taslaktır; hareket FB'leriyle rotation
