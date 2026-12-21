@@ -2,6 +2,16 @@
 
 Çalıştırma: `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+## Die Keeping V3
+
+`test_die_keeping_integrated_planner.py`, çevrim planının hareketten önce
+tamamlanmasını, örnek buffer/direct hareket dizisini, imkansız planı, envanter
+değişiminde planın iptalini ve ±2 mm yerleştirmesinden nominal Z'ye son
+kaydırmayı kontrol eder. Testler ST kodunun seçili bölümlerini simüle eder;
+CODESYS derlemesi, PLC tarama süresi veya fiziksel makine güvenliği testi
+değildir. Gerekli ana durum enum ekleri `Die_Keeping_Enum_Ekleri.txt`
+dosyasındadır.
+
 ## Die Loading clamp kontrolleri
 
 `test_die_loading_clamps.py` timer ve iki clamp geri bildirimini seçili ST

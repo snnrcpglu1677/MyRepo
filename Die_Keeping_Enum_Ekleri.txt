@@ -1,0 +1,8 @@
+(* Append to the existing strict, qualified_only Shuttle_States enum.
+   Keep all existing numeric values unchanged. *)
+
+S_KEEP_PLAN_CYCLE := 61,       (* Validate inventory and plan every die move before motion. *)
+S_KEEP_FINALIZE_INSERT := 62   (* Move from the ±2 mm insertion point to nominal Z. *)
+
+(* No DKeep_SH_SubState additions are required. The two final-slide phases use
+   the Die_Keeping-local FinalizeStage variable. *)
