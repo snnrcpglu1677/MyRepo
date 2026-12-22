@@ -1,0 +1,1249 @@
+GENERATED PAIRWISE CYCLE SIMULATION REPORT
+===========================================
+Generated: deterministic seed 22122026; cases=66
+Scope: up to four Punches and four Dies per program.
+Values: width 40/100/255 mm; Z centers 370/390/410/430/500 mm;
+Punch mode Direct/Drag; rotation record 0/1 (0/180 degrees).
+Pairwise coverage: every value pair across all generated input factors.
+Each case represents a current physical program and a requested next program.
+
+Simulation boundary:
+- Current PunchChanger, DieChanger, StateMachine, load/keep/relocate planners
+  are executed from repository Structured Text source subsets.
+- Movement rows show planner operations or axis targets; worker feedback is
+  idealized as successful arrival. Timers, mechanics, PLC scan timing, and
+  full end-to-end worker FB scan interactions are not modeled.
+- Punch rotation is represented by stored state 0/1, corresponding to
+  0/180 degrees. Die rotation is not applicable in the current Die FBs.
+- Overlap / unavailable-geometry cases are expected to stop before motion.
+
+CASE 001
+  Punch old: none
+  Punch new: [('P_B', 255, 370, '1', 'drag')]
+  Die old:   [('D_A', 40, 390), ('D_B', 100, 410)]
+  Die new:   [('D_C', 255, 370)]
+  PunchChanger: valid; keep=[none], unload=[none], load=[1:P_B]
+  DieChanger: valid; keep=[none], unload=[1:D_A, 2:D_B], load=[1:D_C]
+  StateMachine: M_RUN_PDRAGGING_LOAD (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection order: ['D_C']
+    Die load D_C: neighbor movements=[]; insert Z=370.0; final Z=370.0
+    Die keep: none
+    Die unload D_A: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+    Die unload D_B: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 002
+  Punch old: [('P_B', 100, 390, '0', 'direct'), ('P_C', 100, 390, '1', 'direct'), ('P_D', 40, 500, '0', 'drag')]
+  Punch new: [('P_A', 100, 500, '1', 'drag'), ('P_C', 100, 410, '1', 'direct')]
+  Die old:   [('D_C', 255, 500), ('D_D', 40, 410)]
+  Die new:   [('D_A', 255, 370), ('D_D', 40, 500)]
+  PunchChanger: valid; keep=[1:P_C], unload=[1:P_D, 2:P_B], load=[1:P_A]
+  DieChanger: valid; keep=[1:D_D], unload=[1:D_C], load=[1:D_A]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_A: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 1; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_D: source Z=500; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (500.0, True)}
+    Punch unload P_B: source Z=390; mode=direct; axis targets={'ATC_DR': (58.0, True), 'ATC_DX': (88.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep P_C: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(1, 1, 50.0, 50.0), (5, 1, 410, 410.0)]
+    Die load selection BLOCKED for ['D_A']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 4, 510.0, None)]
+    Die unload D_C: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+
+CASE 003
+  Punch old: [('P_A', 40, 390, '0', 'drag'), ('P_B', 40, 430, '1', 'direct'), ('P_C', 100, 500, '1', 'direct')]
+  Punch new: [('P_B', 40, 410, '0', 'direct'), ('P_C', 100, 410, '0', 'direct'), ('P_D', 255, 410, '0', 'drag')]
+  Die old:   [('D_A', 255, 500)]
+  Die new:   [('D_A', 255, 500), ('D_B', 255, 500), ('D_D', 40, 430)]
+  PunchChanger: valid; keep=[1:P_B, 2:P_C], unload=[1:P_A], load=[1:P_D]
+  DieChanger: valid; keep=[1:D_A], unload=[none], load=[1:D_B, 2:D_D]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_A: source Z=390; mode=drag; axis targets={'ATC_DR': (51.0, True), 'ATC_DX': (81.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load selection BLOCKED for ['D_B', 'D_D']: no motion (No feasible die clearance plan)
+    Die keep operation trace: no physical operation
+    Die unload: none
+
+CASE 004
+  Punch old: [('P_A', 255, 410, '0', 'drag'), ('P_B', 255, 410, '1', 'direct'), ('P_D', 100, 390, '1', 'direct')]
+  Punch new: [('P_A', 255, 370, '1', 'drag'), ('P_B', 255, 500, '1', 'direct'), ('P_D', 100, 430, '1', 'direct')]
+  Die old:   [('D_A', 100, 370), ('D_C', 100, 410), ('D_D', 100, 370)]
+  Die new:   [('D_C', 100, 410), ('D_D', 100, 390)]
+  PunchChanger: valid; keep=[1:P_A, 2:P_B, 3:P_D], unload=[none], load=[none]
+  DieChanger: valid; keep=[1:D_C, 2:D_D], unload=[1:D_A], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload: none
+    Punch keep P_B: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch keep P_D: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_A: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+
+CASE 005
+  Punch old: [('P_A', 40, 500, '0', 'direct')]
+  Punch new: [('P_A', 40, 410, '0', 'direct'), ('P_D', 40, 390, '0', 'drag')]
+  Die old:   [('D_A', 100, 500), ('D_B', 40, 500), ('D_D', 100, 430)]
+  Die new:   none
+  PunchChanger: valid; keep=[1:P_A], unload=[none], load=[1:P_D]
+  DieChanger: valid; keep=[none], unload=[1:D_A, 2:D_B, 3:D_D], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep P_A: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(1, 1, 20.0, 20.0), (5, 1, 410, 410.0)]
+    Die load: none
+    Die keep: none
+    Die unload D_A: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+    Die unload D_B: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+    Die unload D_D: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+
+CASE 006
+  Punch old: [('P_B', 100, 500, '1', 'direct'), ('P_C', 255, 430, '0', 'direct')]
+  Punch new: [('P_C', 255, 500, '0', 'direct')]
+  Die old:   [('D_B', 100, 390)]
+  Die new:   [('D_A', 255, 430), ('D_B', 100, 390)]
+  PunchChanger: valid; keep=[1:P_C], unload=[1:P_B], load=[none]
+  DieChanger: valid; keep=[1:D_B], unload=[none], load=[1:D_A]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_B: source Z=500; mode=direct; axis targets={'ATC_DR': (58.0, True), 'ATC_DX': (88.0, True), 'ATC_Z': (500.0, True)}
+    Punch keep P_C: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(1, 1, 127.5, 127.5), (5, 1, 500, 500.0)]
+    Die load selection BLOCKED for ['D_A']: no motion (No feasible die clearance plan)
+    Die keep operation trace: no physical operation
+    Die unload: none
+
+CASE 007
+  Punch old: [('P_C', 40, 390, '1', 'drag')]
+  Punch new: none
+  Die old:   [('D_C', 40, 430), ('D_D', 40, 370)]
+  Die new:   [('D_C', 40, 430)]
+  PunchChanger: valid; keep=[none], unload=[1:P_C], load=[none]
+  DieChanger: valid; keep=[1:D_C], unload=[1:D_D], load=[none]
+  StateMachine: M_RUN_PDRAGGING (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_C: source Z=390; mode=drag; axis targets={'ATC_DR': (53.0, True), 'ATC_DX': (83.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load: none
+    Die keep operation trace: no physical operation
+    Die unload D_D: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+
+CASE 008
+  Punch old: [('P_B', 40, 500, '0', 'drag'), ('P_D', 40, 370, '1', 'drag')]
+  Punch new: [('P_B', 40, 500, '1', 'drag'), ('P_D', 40, 390, '0', 'drag')]
+  Die old:   [('D_B', 40, 430), ('D_D', 100, 410)]
+  Die new:   [('D_A', 40, 410), ('D_B', 40, 500), ('D_C', 40, 370)]
+  PunchChanger: valid; keep=[1:P_B, 2:P_D], unload=[none], load=[none]
+  DieChanger: valid; keep=[1:D_B], unload=[1:D_D], load=[1:D_A, 2:D_C]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(2, 2, 0.0, 0.0), (2, 1, 0.0, 0.0), (4, 1, 500, 500), (4, 2, 390, 390)]
+    Die load selection order: ['D_A', 'D_C']
+    Die load D_A: neighbor movements=[]; insert Z=410.0; final Z=410.0
+    Die load D_C: neighbor movements=[]; insert Z=368.0; final Z=370.0
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 510.0, None)]
+    Die unload D_D: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 009
+  Punch old: [('P_A', 40, 390, '1', 'direct'), ('P_C', 100, 370, '0', 'drag'), ('P_D', 100, 390, '0', 'direct')]
+  Punch new: [('P_A', 40, 390, '0', 'direct'), ('P_C', 100, 370, '0', 'drag')]
+  Die old:   [('D_A', 40, 390), ('D_B', 100, 430), ('D_C', 255, 500), ('D_D', 40, 390)]
+  Die new:   none
+  PunchChanger: valid; keep=[1:P_C, 2:P_A], unload=[1:P_D], load=[none]
+  DieChanger: valid; keep=[none], unload=[1:D_A, 2:D_B, 3:D_C, 4:D_D], load=[none]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_D: source Z=390; mode=direct; axis targets={'ATC_DR': (66.0, True), 'ATC_DX': (96.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep: none
+    Die unload D_A: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+    Die unload D_B: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+    Die unload D_C: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+    Die unload D_D: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 010
+  Punch old: [('P_A', 40, 500, '1', 'drag'), ('P_D', 255, 370, '1', 'drag')]
+  Punch new: [('P_A', 40, 430, '1', 'drag'), ('P_B', 100, 430, '1', 'direct'), ('P_C', 40, 500, '1', 'drag')]
+  Die old:   [('D_C', 255, 390)]
+  Die new:   [('D_B', 40, 500), ('D_C', 255, 500)]
+  PunchChanger: valid; keep=[1:P_A], unload=[1:P_D], load=[1:P_C, 2:P_B]
+  DieChanger: valid; keep=[1:D_C], unload=[none], load=[1:D_B]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_B']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_D: source Z=370; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (370.0, True)}
+    Punch keep P_A: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(6, 1, 430, 430)]
+    Die load selection BLOCKED for ['D_B']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 3, 510.0, None)]
+    Die unload: none
+
+CASE 011
+  Punch old: [('P_B', 255, 430, '1', 'drag'), ('P_C', 40, 410, '0', 'direct')]
+  Punch new: [('P_C', 40, 390, '1', 'direct')]
+  Die old:   [('D_B', 100, 370), ('D_C', 100, 370), ('D_D', 40, 500)]
+  Die new:   [('D_D', 40, 500)]
+  PunchChanger: valid; keep=[1:P_C], unload=[1:P_B], load=[none]
+  DieChanger: valid; keep=[1:D_D], unload=[1:D_B, 2:D_C], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_B: source Z=430; mode=drag; axis targets={'ATC_DR': (52.0, True), 'ATC_DX': (82.0, True), 'ATC_Z': (430.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(1, 1, 20.0, 20.0), (7, 1, 390, 390.0)]
+    Die load: none
+    Die keep operation trace: no physical operation
+    Die unload D_B: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+    Die unload D_C: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+
+CASE 012
+  Punch old: [('P_B', 255, 430, '1', 'direct')]
+  Punch new: [('P_B', 255, 430, '0', 'direct'), ('P_C', 100, 410, '1', 'direct'), ('P_D', 40, 370, '0', 'drag')]
+  Die old:   [('D_C', 40, 500)]
+  Die new:   [('D_A', 100, 500), ('D_B', 100, 430), ('D_D', 40, 410)]
+  PunchChanger: valid; keep=[1:P_B], unload=[none], load=[1:P_D, 2:P_C]
+  DieChanger: valid; keep=[none], unload=[1:D_C], load=[1:D_A, 2:D_B, 3:D_D]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_C']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(7, 1, 430, 430.0)]
+    Die load selection order: ['D_A', 'D_D']
+    Die load D_A: neighbor movements=[]; insert Z=500.0; final Z=500.0
+    Die load D_D: neighbor movements=[]; insert Z=410.0; final Z=410.0
+    Die load selection BLOCKED for ['D_B']: no motion (No feasible die clearance plan)
+    Die keep: none
+    Die unload D_C: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+
+CASE 013
+  Punch old: [('P_C', 255, 500, '1', 'drag'), ('P_D', 100, 410, '1', 'direct')]
+  Punch new: [('P_A', 100, 390, '1', 'direct')]
+  Die old:   [('D_A', 100, 500), ('D_D', 255, 410)]
+  Die new:   [('D_B', 255, 410)]
+  PunchChanger: valid; keep=[none], unload=[1:P_C, 2:P_D], load=[1:P_A]
+  DieChanger: valid; keep=[none], unload=[1:D_A, 2:D_D], load=[1:D_B]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch direct-load selection order: ['P_A']
+    Punch direct-load P_A: neighbor rows []; insert Z=390.0; final Z=390.0
+    Punch unload P_C: source Z=500; mode=drag; axis targets={'ATC_DR': (53.0, True), 'ATC_DX': (83.0, True), 'ATC_Z': (500.0, True)}
+    Punch unload P_D: source Z=410; mode=direct; axis targets={'ATC_DR': (66.0, True), 'ATC_DX': (96.0, True), 'ATC_Z': (410.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection order: ['D_B']
+    Die load D_B: neighbor movements=[]; insert Z=410.0; final Z=410.0
+    Die keep: none
+    Die unload D_A: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+    Die unload D_D: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 014
+  Punch old: [('P_B', 40, 390, '0', 'drag'), ('P_D', 255, 390, '0', 'drag')]
+  Punch new: [('P_C', 40, 500, '1', 'drag'), ('P_D', 255, 500, '0', 'drag')]
+  Die old:   [('D_D', 255, 500)]
+  Die new:   none
+  PunchChanger: valid; keep=[1:P_D], unload=[1:P_B], load=[1:P_C]
+  DieChanger: valid; keep=[none], unload=[1:D_D], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_B: source Z=390; mode=drag; axis targets={'ATC_DR': (52.0, True), 'ATC_DX': (82.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep P_D: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(6, 1, 500, 500)]
+    Die load: none
+    Die keep: none
+    Die unload D_D: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+
+CASE 015
+  Punch old: [('P_A', 100, 370, '1', 'direct'), ('P_B', 40, 410, '0', 'drag')]
+  Punch new: [('P_A', 100, 500, '1', 'direct'), ('P_B', 40, 410, '0', 'drag')]
+  Die old:   [('D_B', 40, 430), ('D_C', 255, 430)]
+  Die new:   [('D_A', 255, 390), ('D_C', 255, 370)]
+  PunchChanger: valid; keep=[1:P_B, 2:P_A], unload=[none], load=[none]
+  DieChanger: valid; keep=[1:D_C], unload=[1:D_B], load=[1:D_A]
+  StateMachine: M_RUN_PKEEP (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload: none
+    Punch keep P_A: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load selection BLOCKED for ['D_A']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 3, 380.0, None)]
+    Die unload D_B: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+
+CASE 016
+  Punch old: [('P_A', 255, 500, '1', 'direct')]
+  Punch new: [('P_A', 255, 410, '0', 'direct'), ('P_B', 255, 370, '1', 'drag'), ('P_C', 255, 410, '0', 'drag'), ('P_D', 255, 390, '1', 'direct')]
+  Die old:   [('D_A', 100, 410), ('D_B', 40, 390), ('D_D', 100, 500)]
+  Die new:   [('D_A', 100, 430), ('D_C', 255, 410), ('D_D', 100, 370)]
+  PunchChanger: valid; keep=[1:P_A], unload=[none], load=[1:P_B, 2:P_C, 3:P_D]
+  DieChanger: valid; keep=[1:D_A, 2:D_D], unload=[1:D_B], load=[1:D_C]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_D']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(1, 1, 127.5, 127.5), (7, 1, 410, 410.0)]
+    Die load selection BLOCKED for ['D_C']: no motion (No feasible die clearance plan)
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_B: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 017
+  Punch old: [('P_D', 255, 500, '1', 'drag')]
+  Punch new: [('P_A', 100, 500, '0', 'direct'), ('P_B', 255, 500, '0', 'drag')]
+  Die old:   [('D_C', 100, 500)]
+  Die new:   [('D_A', 255, 430), ('D_B', 255, 370), ('D_C', 100, 370), ('D_D', 255, 370)]
+  PunchChanger: valid; keep=[none], unload=[1:P_D], load=[1:P_B, 2:P_A]
+  DieChanger: valid; keep=[1:D_C], unload=[none], load=[1:D_A, 2:D_B, 3:D_D]
+  StateMachine: M_RUN_PDRAGGING (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_A']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_D: source Z=500; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (500.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_A', 'D_B', 'D_D']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 3, 380.0, None)]
+    Die unload: none
+
+CASE 018
+  Punch old: [('P_B', 40, 500, '0', 'direct'), ('P_D', 255, 390, '0', 'drag')]
+  Punch new: [('P_D', 255, 370, '1', 'drag')]
+  Die old:   [('D_B', 100, 390)]
+  Die new:   [('D_A', 255, 430), ('D_D', 255, 430)]
+  PunchChanger: valid; keep=[1:P_D], unload=[1:P_B], load=[none]
+  DieChanger: valid; keep=[none], unload=[1:D_B], load=[1:D_A, 2:D_D]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_B: source Z=500; mode=direct; axis targets={'ATC_DR': (58.0, True), 'ATC_DX': (88.0, True), 'ATC_Z': (500.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(7, 1, 370, 370)]
+    Die load selection order: ['D_A']
+    Die load D_A: neighbor movements=[]; insert Z=430.0; final Z=430.0
+    Die load selection BLOCKED for ['D_D']: no motion (No feasible die clearance plan)
+    Die keep: none
+    Die unload D_B: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 019
+  Punch old: [('P_B', 255, 370, '1', 'direct'), ('P_C', 40, 390, '0', 'direct')]
+  Punch new: [('P_A', 255, 430, '0', 'drag'), ('P_B', 255, 390, '0', 'direct'), ('P_C', 40, 370, '0', 'direct'), ('P_D', 40, 410, '1', 'drag')]
+  Die old:   [('D_B', 40, 500), ('D_C', 40, 390), ('D_D', 255, 390)]
+  Die new:   [('D_D', 255, 370)]
+  PunchChanger: valid; keep=[1:P_B, 2:P_C], unload=[none], load=[1:P_A, 2:P_D]
+  DieChanger: valid; keep=[1:D_D], unload=[1:D_B, 2:D_C], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_A: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 1; drag transfer path (DR/Z pick and press sequence)
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep P_C: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep operation trace: [('DIRECT_SLIDE', 4, 380.0, None)]
+    Die unload D_B: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+    Die unload D_C: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 020
+  Punch old: [('P_D', 40, 430, '0', 'drag')]
+  Punch new: [('P_B', 40, 500, '0', 'direct'), ('P_C', 100, 410, '0', 'drag')]
+  Die old:   [('D_A', 255, 390), ('D_D', 40, 430)]
+  Die new:   [('D_B', 100, 370), ('D_C', 255, 410)]
+  PunchChanger: valid; keep=[none], unload=[1:P_D], load=[1:P_C, 2:P_B]
+  DieChanger: valid; keep=[none], unload=[1:D_A, 2:D_D], load=[1:D_B, 2:D_C]
+  StateMachine: M_RUN_PDRAGGING (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection order: ['P_B']
+    Punch direct-load P_B: neighbor rows []; insert Z=500.0; final Z=500.0
+    Punch unload P_D: source Z=430; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (430.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection order: ['D_B']
+    Die load D_B: neighbor movements=[]; insert Z=370.0; final Z=370.0
+    Die load selection BLOCKED for ['D_C']: no motion (No feasible die clearance plan)
+    Die keep: none
+    Die unload D_A: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+    Die unload D_D: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+
+CASE 021
+  Punch old: [('P_A', 255, 390, '0', 'direct'), ('P_B', 100, 390, '0', 'drag')]
+  Punch new: [('P_B', 100, 370, '0', 'drag'), ('P_C', 40, 430, '0', 'drag'), ('P_D', 100, 410, '1', 'direct')]
+  Die old:   [('D_B', 40, 390), ('D_C', 100, 410), ('D_D', 100, 410)]
+  Die new:   [('D_A', 100, 500), ('D_B', 40, 500)]
+  PunchChanger: valid; keep=[1:P_B], unload=[1:P_A], load=[1:P_C, 2:P_D]
+  DieChanger: valid; keep=[1:D_B], unload=[1:D_C, 2:D_D], load=[1:D_A]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_D']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_A: source Z=390; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep P_B: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(6, 1, 370, 370)]
+    Die load selection BLOCKED for ['D_A']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 510.0, None)]
+    Die unload D_C: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+    Die unload D_D: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 022
+  Punch old: [('P_A', 40, 430, '1', 'direct'), ('P_C', 255, 390, '1', 'direct'), ('P_D', 40, 370, '1', 'direct')]
+  Punch new: [('P_A', 40, 410, '0', 'direct'), ('P_B', 100, 430, '0', 'drag')]
+  Die old:   [('D_A', 100, 390), ('D_B', 255, 370)]
+  Die new:   [('D_B', 255, 390), ('D_C', 100, 500), ('D_D', 100, 500)]
+  PunchChanger: valid; keep=[1:P_A], unload=[1:P_C, 2:P_D], load=[1:P_B]
+  DieChanger: valid; keep=[1:D_B], unload=[1:D_A], load=[1:D_C, 2:D_D]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_C: source Z=390; mode=direct; axis targets={'ATC_DR': (62.0, True), 'ATC_DX': (92.0, True), 'ATC_Z': (390.0, True)}
+    Punch unload P_D: source Z=370; mode=direct; axis targets={'ATC_DR': (66.0, True), 'ATC_DX': (96.0, True), 'ATC_Z': (370.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(1, 1, 20.0, 20.0), (7, 1, 410, 410.0)]
+    Die load selection BLOCKED for ['D_C', 'D_D']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 400.0, None)]
+    Die unload D_A: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 023
+  Punch old: [('P_D', 40, 500, '1', 'drag')]
+  Punch new: [('P_A', 40, 410, '1', 'drag'), ('P_B', 100, 390, '1', 'direct'), ('P_D', 40, 410, '0', 'drag')]
+  Die old:   [('D_A', 100, 370), ('D_B', 40, 370), ('D_C', 40, 430)]
+  Die new:   [('D_A', 100, 410), ('D_C', 40, 370)]
+  PunchChanger: valid; keep=[1:P_D], unload=[none], load=[1:P_A, 2:P_B]
+  DieChanger: valid; keep=[1:D_A, 2:D_C], unload=[1:D_B], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_A: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 1; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_B']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(7, 1, 410, 410)]
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_B: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+
+CASE 024
+  Punch old: [('P_A', 255, 390, '1', 'direct'), ('P_D', 255, 430, '0', 'direct')]
+  Punch new: [('P_C', 40, 390, '1', 'drag')]
+  Die old:   [('D_C', 255, 370)]
+  Die new:   [('D_A', 40, 430), ('D_C', 255, 430)]
+  PunchChanger: valid; keep=[none], unload=[1:P_A, 2:P_D], load=[1:P_C]
+  DieChanger: valid; keep=[1:D_C], unload=[none], load=[1:D_A]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_A: source Z=390; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (390.0, True)}
+    Punch unload P_D: source Z=430; mode=direct; axis targets={'ATC_DR': (66.0, True), 'ATC_DX': (96.0, True), 'ATC_Z': (430.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_A']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 3, 440.0, None)]
+    Die unload: none
+
+CASE 025
+  Punch old: [('P_B', 255, 390, '1', 'direct'), ('P_C', 100, 370, '0', 'drag')]
+  Punch new: [('P_C', 100, 500, '0', 'drag'), ('P_D', 40, 390, '1', 'direct')]
+  Die old:   [('D_A', 100, 500)]
+  Die new:   [('D_A', 100, 410), ('D_B', 100, 410), ('D_D', 100, 390)]
+  PunchChanger: valid; keep=[1:P_C], unload=[1:P_B], load=[1:P_D]
+  DieChanger: valid; keep=[1:D_A], unload=[none], load=[1:D_B, 2:D_D]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch direct-load selection order: ['P_D']
+    Punch direct-load P_D: neighbor rows []; insert Z=390.0; final Z=390.0
+    Punch unload P_B: source Z=390; mode=direct; axis targets={'ATC_DR': (58.0, True), 'ATC_DX': (88.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep P_C: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(6, 1, 500, 500)]
+    Die load selection BLOCKED for ['D_B', 'D_D']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 1, 420.0, None)]
+    Die unload: none
+
+CASE 026
+  Punch old: [('P_A', 40, 370, '1', 'direct')]
+  Punch new: [('P_C', 100, 370, '1', 'drag'), ('P_D', 100, 390, '0', 'direct')]
+  Die old:   [('D_A', 255, 370), ('D_B', 100, 430)]
+  Die new:   [('D_A', 255, 370), ('D_B', 100, 370), ('D_D', 40, 390)]
+  PunchChanger: valid; keep=[none], unload=[1:P_A], load=[1:P_C, 2:P_D]
+  DieChanger: valid; keep=[1:D_A, 2:D_B], unload=[none], load=[1:D_D]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_D']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_A: source Z=370; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (370.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_D']: no motion (No feasible die clearance plan)
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload: none
+
+CASE 027
+  Punch old: [('P_A', 40, 500, '0', 'drag'), ('P_C', 255, 410, '1', 'drag'), ('P_D', 100, 390, '1', 'drag')]
+  Punch new: [('P_D', 100, 370, '0', 'drag')]
+  Die old:   [('D_C', 40, 390)]
+  Die new:   [('D_D', 40, 430)]
+  PunchChanger: valid; keep=[1:P_D], unload=[1:P_A, 2:P_C], load=[none]
+  DieChanger: valid; keep=[none], unload=[1:D_C], load=[1:D_D]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_A: source Z=500; mode=drag; axis targets={'ATC_DR': (51.0, True), 'ATC_DX': (81.0, True), 'ATC_Z': (500.0, True)}
+    Punch unload P_C: source Z=410; mode=drag; axis targets={'ATC_DR': (53.0, True), 'ATC_DX': (83.0, True), 'ATC_Z': (410.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(7, 1, 370, 370)]
+    Die load selection order: ['D_D']
+    Die load D_D: neighbor movements=[]; insert Z=430.0; final Z=430.0
+    Die keep: none
+    Die unload D_C: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 028
+  Punch old: [('P_A', 255, 370, '1', 'drag')]
+  Punch new: [('P_C', 100, 430, '1', 'drag')]
+  Die old:   [('D_B', 100, 410), ('D_C', 100, 430), ('D_D', 255, 370)]
+  Die new:   [('D_A', 255, 370), ('D_B', 100, 410), ('D_C', 100, 410)]
+  PunchChanger: valid; keep=[none], unload=[1:P_A], load=[1:P_C]
+  DieChanger: valid; keep=[1:D_B, 2:D_C], unload=[1:D_D], load=[1:D_A]
+  StateMachine: M_RUN_PDRAGGING (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_A: source Z=370; mode=drag; axis targets={'ATC_DR': (51.0, True), 'ATC_DX': (81.0, True), 'ATC_Z': (370.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_A']: no motion (No feasible die clearance plan)
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_D: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+
+CASE 029
+  Punch old: [('P_A', 40, 500, '1', 'direct'), ('P_B', 40, 410, '0', 'drag'), ('P_D', 40, 390, '0', 'drag')]
+  Punch new: [('P_D', 40, 500, '0', 'drag')]
+  Die old:   [('D_A', 40, 430), ('D_B', 40, 390), ('D_C', 40, 430), ('D_D', 255, 370)]
+  Die new:   [('D_A', 40, 370), ('D_C', 40, 500)]
+  PunchChanger: valid; keep=[1:P_D], unload=[1:P_B, 2:P_A], load=[none]
+  DieChanger: valid; keep=[1:D_A, 2:D_C], unload=[1:D_B, 2:D_D], load=[none]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_B: source Z=410; mode=drag; axis targets={'ATC_DR': (52.0, True), 'ATC_DX': (82.0, True), 'ATC_Z': (410.0, True)}
+    Punch unload P_A: source Z=500; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (500.0, True)}
+    Punch keep P_D: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(6, 1, 500, 500)]
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_B: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+    Die unload D_D: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+
+CASE 030
+  Punch old: [('P_A', 255, 370, '0', 'drag'), ('P_D', 255, 390, '0', 'direct')]
+  Punch new: [('P_B', 40, 370, '1', 'drag')]
+  Die old:   [('D_C', 100, 370)]
+  Die new:   [('D_A', 40, 390), ('D_B', 255, 390), ('D_C', 100, 410), ('D_D', 255, 430)]
+  PunchChanger: valid; keep=[none], unload=[1:P_A, 2:P_D], load=[1:P_B]
+  DieChanger: valid; keep=[1:D_C], unload=[none], load=[1:D_A, 2:D_B, 3:D_D]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_A: source Z=370; mode=drag; axis targets={'ATC_DR': (51.0, True), 'ATC_DX': (81.0, True), 'ATC_Z': (370.0, True)}
+    Punch unload P_D: source Z=390; mode=direct; axis targets={'ATC_DR': (66.0, True), 'ATC_DX': (96.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_A', 'D_B', 'D_D']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 3, 420.0, None)]
+    Die unload: none
+
+CASE 031
+  Punch old: [('P_A', 100, 430, '1', 'direct'), ('P_C', 255, 370, '1', 'drag')]
+  Punch new: [('P_A', 100, 410, '0', 'direct'), ('P_B', 255, 410, '0', 'drag'), ('P_C', 255, 430, '0', 'drag')]
+  Die old:   [('D_A', 40, 390), ('D_B', 100, 430), ('D_D', 255, 410)]
+  Die new:   [('D_A', 40, 430), ('D_B', 100, 500), ('D_D', 255, 370)]
+  PunchChanger: valid; keep=[1:P_C, 2:P_A], unload=[none], load=[1:P_B]
+  DieChanger: valid; keep=[1:D_A, 2:D_B, 3:D_D], unload=[none], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload: none
+
+CASE 032
+  Punch old: [('P_A', 40, 390, '0', 'direct'), ('P_D', 100, 370, '0', 'direct')]
+  Punch new: none
+  Die old:   [('D_B', 100, 370)]
+  Die new:   [('D_B', 100, 500), ('D_C', 255, 370)]
+  PunchChanger: valid; keep=[none], unload=[1:P_A, 2:P_D], load=[none]
+  DieChanger: valid; keep=[1:D_B], unload=[none], load=[1:D_C]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_A: source Z=390; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (390.0, True)}
+    Punch unload P_D: source Z=370; mode=direct; axis targets={'ATC_DR': (66.0, True), 'ATC_DX': (96.0, True), 'ATC_Z': (370.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_C']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 510.0, None)]
+    Die unload: none
+
+CASE 033
+  Punch old: [('P_A', 40, 430, '0', 'direct')]
+  Punch new: [('P_D', 40, 370, '0', 'drag')]
+  Die old:   [('D_C', 40, 370), ('D_D', 40, 370)]
+  Die new:   [('D_B', 100, 390)]
+  PunchChanger: valid; keep=[none], unload=[1:P_A], load=[1:P_D]
+  DieChanger: valid; keep=[none], unload=[1:D_C, 2:D_D], load=[1:D_B]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_A: source Z=430; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (430.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection order: ['D_B']
+    Die load D_B: neighbor movements=[]; insert Z=390.0; final Z=390.0
+    Die keep: none
+    Die unload D_C: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+    Die unload D_D: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+
+CASE 034
+  Punch old: [('P_A', 100, 370, '1', 'direct'), ('P_B', 255, 430, '0', 'drag')]
+  Punch new: [('P_C', 100, 430, '1', 'direct'), ('P_D', 255, 430, '0', 'drag')]
+  Die old:   [('D_A', 100, 410), ('D_C', 100, 430)]
+  Die new:   [('D_A', 100, 430), ('D_B', 255, 390), ('D_C', 100, 390), ('D_D', 100, 390)]
+  PunchChanger: valid; keep=[none], unload=[1:P_B, 2:P_A], load=[1:P_D, 2:P_C]
+  DieChanger: valid; keep=[1:D_A, 2:D_C], unload=[none], load=[1:D_B, 2:D_D]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_C']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_B: source Z=430; mode=drag; axis targets={'ATC_DR': (52.0, True), 'ATC_DX': (82.0, True), 'ATC_Z': (430.0, True)}
+    Punch unload P_A: source Z=370; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (370.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_B', 'D_D']: no motion (No feasible die clearance plan)
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload: none
+
+CASE 035
+  Punch old: [('P_A', 255, 410, '1', 'drag'), ('P_B', 255, 370, '0', 'direct'), ('P_D', 40, 390, '1', 'drag')]
+  Punch new: [('P_A', 255, 410, '1', 'drag'), ('P_B', 255, 430, '0', 'direct'), ('P_C', 255, 430, '0', 'drag')]
+  Die old:   [('D_C', 100, 410)]
+  Die new:   none
+  PunchChanger: valid; keep=[1:P_A, 2:P_B], unload=[1:P_D], load=[1:P_C]
+  DieChanger: valid; keep=[none], unload=[1:D_C], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_D: source Z=390; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep P_B: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep: none
+    Die unload D_C: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 036
+  Punch old: [('P_A', 255, 500, '0', 'direct'), ('P_B', 100, 370, '0', 'drag'), ('P_C', 255, 370, '0', 'direct'), ('P_D', 100, 500, '1', 'drag')]
+  Punch new: [('P_B', 100, 370, '0', 'drag')]
+  Die old:   [('D_D', 100, 500)]
+  Die new:   [('D_A', 100, 410), ('D_B', 40, 410), ('D_C', 40, 370)]
+  PunchChanger: valid; keep=[1:P_B], unload=[1:P_A, 2:P_D, 3:P_C], load=[none]
+  DieChanger: valid; keep=[none], unload=[1:D_D], load=[1:D_A, 2:D_B, 3:D_C]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_A: source Z=500; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (500.0, True)}
+    Punch unload P_D: source Z=500; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (500.0, True)}
+    Punch unload P_C: source Z=370; mode=direct; axis targets={'ATC_DR': (62.0, True), 'ATC_DX': (92.0, True), 'ATC_Z': (370.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection order: ['D_B', 'D_C']
+    Die load D_B: neighbor movements=[]; insert Z=410.0; final Z=410.0
+    Die load D_C: neighbor movements=[]; insert Z=368.0; final Z=370.0
+    Die load selection BLOCKED for ['D_A']: no motion (No feasible die clearance plan)
+    Die keep: none
+    Die unload D_D: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+
+CASE 037
+  Punch old: [('P_A', 40, 390, '0', 'drag'), ('P_B', 100, 430, '0', 'drag'), ('P_D', 255, 370, '1', 'drag')]
+  Punch new: [('P_B', 100, 430, '1', 'drag'), ('P_C', 255, 390, '1', 'drag'), ('P_D', 255, 390, '0', 'drag')]
+  Die old:   [('D_A', 255, 370), ('D_B', 40, 410), ('D_D', 100, 410)]
+  Die new:   [('D_A', 255, 500), ('D_B', 40, 500)]
+  PunchChanger: valid; keep=[1:P_B, 2:P_D], unload=[1:P_A], load=[1:P_C]
+  DieChanger: valid; keep=[1:D_A, 2:D_B], unload=[1:D_D], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_A: source Z=390; mode=drag; axis targets={'ATC_DR': (51.0, True), 'ATC_DX': (81.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_D: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 038
+  Punch old: [('P_A', 255, 430, '1', 'direct'), ('P_C', 40, 410, '0', 'direct')]
+  Punch new: [('P_A', 255, 430, '0', 'direct'), ('P_C', 40, 500, '1', 'direct')]
+  Die old:   [('D_A', 255, 500), ('D_B', 100, 390), ('D_C', 255, 430), ('D_D', 40, 390)]
+  Die new:   [('D_A', 255, 410)]
+  PunchChanger: valid; keep=[1:P_A, 2:P_C], unload=[none], load=[none]
+  DieChanger: valid; keep=[1:D_A], unload=[1:D_B, 2:D_C, 3:D_D], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep operation trace: [('DIRECT_SLIDE', 1, 420.0, None)]
+    Die unload D_B: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+    Die unload D_C: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+    Die unload D_D: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 039
+  Punch old: [('P_B', 255, 410, '0', 'direct'), ('P_D', 40, 410, '0', 'drag')]
+  Punch new: [('P_B', 255, 370, '1', 'direct'), ('P_C', 40, 430, '0', 'drag')]
+  Die old:   [('D_A', 255, 430), ('D_C', 255, 410)]
+  Die new:   none
+  PunchChanger: valid; keep=[1:P_B], unload=[1:P_D], load=[1:P_C]
+  DieChanger: valid; keep=[none], unload=[1:D_A, 2:D_C], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_D: source Z=410; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (410.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(1, 1, 625.0, 625.0), (7, 1, 370, 370.0)]
+    Die load: none
+    Die keep: none
+    Die unload D_A: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+    Die unload D_C: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 040
+  Punch old: [('P_A', 100, 410, '0', 'drag'), ('P_C', 255, 430, '1', 'direct')]
+  Punch new: [('P_A', 100, 370, '0', 'drag'), ('P_B', 255, 370, '0', 'direct'), ('P_D', 40, 500, '1', 'direct')]
+  Die old:   [('D_A', 40, 500), ('D_B', 255, 410), ('D_D', 40, 410)]
+  Die new:   [('D_A', 40, 410), ('D_B', 255, 430), ('D_C', 40, 500), ('D_D', 40, 370)]
+  PunchChanger: valid; keep=[1:P_A], unload=[1:P_C], load=[1:P_B, 2:P_D]
+  DieChanger: valid; keep=[1:D_A, 2:D_B, 3:D_D], unload=[none], load=[1:D_C]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch direct-load selection BLOCKED for ['P_B', 'P_D']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_C: source Z=430; mode=direct; axis targets={'ATC_DR': (62.0, True), 'ATC_DX': (92.0, True), 'ATC_Z': (430.0, True)}
+    Punch keep P_A: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(6, 1, 370, 370)]
+    Die load selection BLOCKED for ['D_C']: no motion (No feasible die clearance plan)
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload: none
+
+CASE 041
+  Punch old: [('P_D', 40, 410, '0', 'direct')]
+  Punch new: [('P_B', 40, 390, '0', 'drag'), ('P_C', 255, 410, '1', 'drag')]
+  Die old:   [('D_A', 255, 390), ('D_B', 255, 410), ('D_D', 100, 390)]
+  Die new:   [('D_B', 255, 430), ('D_D', 100, 500)]
+  PunchChanger: valid; keep=[none], unload=[1:P_D], load=[1:P_B, 2:P_C]
+  DieChanger: valid; keep=[1:D_B, 2:D_D], unload=[1:D_A], load=[none]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_D: source Z=410; mode=direct; axis targets={'ATC_DR': (66.0, True), 'ATC_DX': (96.0, True), 'ATC_Z': (410.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_A: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 042
+  Punch old: [('P_A', 255, 390, '1', 'direct'), ('P_C', 40, 390, '0', 'direct')]
+  Punch new: [('P_B', 100, 410, '0', 'drag')]
+  Die old:   [('D_B', 100, 500), ('D_C', 100, 410), ('D_D', 255, 410)]
+  Die new:   [('D_B', 100, 500), ('D_D', 255, 370)]
+  PunchChanger: valid; keep=[none], unload=[1:P_A, 2:P_C], load=[1:P_B]
+  DieChanger: valid; keep=[1:D_B, 2:D_D], unload=[1:D_C], load=[none]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_A: source Z=390; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (390.0, True)}
+    Punch unload P_C: source Z=390; mode=direct; axis targets={'ATC_DR': (62.0, True), 'ATC_DX': (92.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_C: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 043
+  Punch old: [('P_D', 255, 410, '1', 'direct')]
+  Punch new: [('P_A', 100, 390, '1', 'direct'), ('P_B', 100, 370, '0', 'drag')]
+  Die old:   [('D_B', 100, 500), ('D_C', 100, 430), ('D_D', 40, 390)]
+  Die new:   [('D_A', 255, 430), ('D_B', 100, 370)]
+  PunchChanger: valid; keep=[none], unload=[1:P_D], load=[1:P_B, 2:P_A]
+  DieChanger: valid; keep=[1:D_B], unload=[1:D_C, 2:D_D], load=[1:D_A]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_A']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_D: source Z=410; mode=direct; axis targets={'ATC_DR': (66.0, True), 'ATC_DX': (96.0, True), 'ATC_Z': (410.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_A']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 380.0, None)]
+    Die unload D_C: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+    Die unload D_D: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 044
+  Punch old: [('P_A', 100, 410, '0', 'direct'), ('P_B', 255, 410, '1', 'drag'), ('P_C', 40, 410, '1', 'direct'), ('P_D', 100, 500, '1', 'drag')]
+  Punch new: [('P_B', 255, 410, '1', 'drag'), ('P_D', 100, 390, '1', 'drag')]
+  Die old:   [('D_B', 255, 390), ('D_C', 40, 390), ('D_D', 255, 430)]
+  Die new:   [('D_A', 100, 390), ('D_B', 255, 370), ('D_D', 255, 500)]
+  PunchChanger: valid; keep=[1:P_B, 2:P_D], unload=[1:P_A, 2:P_C], load=[none]
+  DieChanger: valid; keep=[1:D_B, 2:D_D], unload=[1:D_C], load=[1:D_A]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_A: source Z=410; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (410.0, True)}
+    Punch unload P_C: source Z=410; mode=direct; axis targets={'ATC_DR': (62.0, True), 'ATC_DX': (92.0, True), 'ATC_Z': (410.0, True)}
+    Punch keep P_D: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load selection BLOCKED for ['D_A']: no motion (No feasible die clearance plan)
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_C: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 045
+  Punch old: [('P_A', 40, 430, '0', 'drag'), ('P_B', 255, 500, '1', 'direct')]
+  Punch new: [('P_A', 40, 370, '1', 'drag'), ('P_B', 255, 410, '0', 'direct'), ('P_C', 40, 390, '0', 'direct'), ('P_D', 100, 410, '0', 'drag')]
+  Die old:   [('D_A', 40, 430), ('D_B', 100, 410), ('D_C', 255, 500), ('D_D', 255, 500)]
+  Die new:   [('D_C', 255, 390), ('D_D', 255, 410)]
+  PunchChanger: valid; keep=[1:P_A, 2:P_B], unload=[none], load=[1:P_D, 2:P_C]
+  DieChanger: valid; keep=[1:D_C, 2:D_D], unload=[1:D_A, 2:D_B], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_C']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_A: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+    Die unload D_B: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 046
+  Punch old: [('P_B', 100, 390, '1', 'drag')]
+  Punch new: [('P_B', 100, 430, '0', 'drag'), ('P_D', 255, 410, '0', 'drag')]
+  Die old:   [('D_B', 255, 500), ('D_D', 255, 370)]
+  Die new:   none
+  PunchChanger: valid; keep=[1:P_B], unload=[none], load=[1:P_D]
+  DieChanger: valid; keep=[none], unload=[1:D_B, 2:D_D], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(7, 1, 430, 430)]
+    Die load: none
+    Die keep: none
+    Die unload D_B: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+    Die unload D_D: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+
+CASE 047
+  Punch old: [('P_B', 40, 430, '1', 'drag'), ('P_C', 100, 500, '0', 'direct'), ('P_D', 100, 410, '0', 'drag')]
+  Punch new: [('P_A', 255, 500, '1', 'drag'), ('P_C', 100, 500, '1', 'direct')]
+  Die old:   [('D_B', 255, 370)]
+  Die new:   [('D_B', 255, 500), ('D_C', 40, 410), ('D_D', 40, 430)]
+  PunchChanger: valid; keep=[1:P_C], unload=[1:P_B, 2:P_D], load=[1:P_A]
+  DieChanger: valid; keep=[1:D_B], unload=[none], load=[1:D_C, 2:D_D]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_A: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 1; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_B: source Z=430; mode=drag; axis targets={'ATC_DR': (52.0, True), 'ATC_DX': (82.0, True), 'ATC_Z': (430.0, True)}
+    Punch unload P_D: source Z=410; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (410.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(7, 1, 500, 500.0)]
+    Die load selection BLOCKED for ['D_C', 'D_D']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 510.0, None)]
+    Die unload: none
+
+CASE 048
+  Punch old: [('P_D', 255, 430, '0', 'drag')]
+  Punch new: [('P_A', 255, 430, '0', 'drag'), ('P_C', 255, 410, '1', 'drag'), ('P_D', 255, 410, '1', 'drag')]
+  Die old:   [('D_B', 255, 370), ('D_D', 40, 410)]
+  Die new:   [('D_B', 255, 500)]
+  PunchChanger: valid; keep=[1:P_D], unload=[none], load=[1:P_A, 2:P_C]
+  DieChanger: valid; keep=[1:D_B], unload=[1:D_D], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_A: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 1; drag transfer path (DR/Z pick and press sequence)
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(7, 1, 410, 410)]
+    Die load: none
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 510.0, None)]
+    Die unload D_D: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 049
+  Punch old: [('P_C', 100, 430, '0', 'drag'), ('P_D', 255, 410, '1', 'drag')]
+  Punch new: [('P_C', 100, 500, '1', 'drag'), ('P_D', 255, 430, '0', 'drag')]
+  Die old:   [('D_B', 255, 370)]
+  Die new:   [('D_B', 255, 390)]
+  PunchChanger: valid; keep=[1:P_C, 2:P_D], unload=[none], load=[none]
+  DieChanger: valid; keep=[1:D_B], unload=[none], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 400.0, None)]
+    Die unload: none
+
+CASE 050
+  Punch old: [('P_A', 100, 500, '1', 'drag'), ('P_C', 100, 500, '0', 'drag')]
+  Punch new: [('P_A', 100, 390, '1', 'drag'), ('P_B', 255, 390, '1', 'direct'), ('P_D', 100, 390, '1', 'drag')]
+  Die old:   [('D_A', 40, 390), ('D_C', 100, 500)]
+  Die new:   [('D_A', 40, 430), ('D_C', 100, 430)]
+  PunchChanger: valid; keep=[1:P_A], unload=[1:P_C], load=[1:P_D, 2:P_B]
+  DieChanger: valid; keep=[1:D_A, 2:D_C], unload=[none], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_B']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_C: source Z=500; mode=drag; axis targets={'ATC_DR': (53.0, True), 'ATC_DX': (83.0, True), 'ATC_Z': (500.0, True)}
+    Punch keep P_A: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(6, 1, 390, 390)]
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload: none
+
+CASE 051
+  Punch old: [('P_A', 255, 430, '1', 'direct')]
+  Punch new: [('P_A', 255, 430, '1', 'direct'), ('P_B', 255, 430, '1', 'drag'), ('P_C', 40, 410, '0', 'drag')]
+  Die old:   [('D_A', 255, 370), ('D_B', 40, 430), ('D_C', 40, 390), ('D_D', 255, 430)]
+  Die new:   [('D_C', 40, 500), ('D_D', 255, 430)]
+  PunchChanger: valid; keep=[1:P_A], unload=[none], load=[1:P_B, 2:P_C]
+  DieChanger: valid; keep=[1:D_C, 2:D_D], unload=[1:D_A, 2:D_B], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_A: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+    Die unload D_B: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+
+CASE 052
+  Punch old: none
+  Punch new: [('P_C', 40, 430, '0', 'direct')]
+  Die old:   [('D_A', 255, 500), ('D_B', 100, 430), ('D_C', 100, 410)]
+  Die new:   [('D_B', 100, 390), ('D_C', 100, 390), ('D_D', 255, 410)]
+  PunchChanger: valid; keep=[none], unload=[none], load=[1:P_C]
+  DieChanger: valid; keep=[1:D_B, 2:D_C], unload=[1:D_A], load=[1:D_D]
+  StateMachine: M_RUN_PLOAD (Error=False)
+  Movement plans:
+    Punch direct-load selection order: ['P_C']
+    Punch direct-load P_C: neighbor rows []; insert Z=430.0; final Z=430.0
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_D']: no motion (No feasible die clearance plan)
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_A: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+
+CASE 053
+  Punch old: [('P_A', 100, 410, '1', 'direct'), ('P_D', 40, 370, '1', 'direct')]
+  Punch new: [('P_B', 100, 430, '0', 'drag'), ('P_C', 100, 410, '1', 'drag'), ('P_D', 40, 410, '1', 'direct')]
+  Die old:   [('D_A', 255, 410), ('D_D', 255, 390)]
+  Die new:   [('D_A', 255, 430), ('D_D', 255, 370)]
+  PunchChanger: valid; keep=[1:P_D], unload=[1:P_A], load=[1:P_B, 2:P_C]
+  DieChanger: valid; keep=[1:D_A, 2:D_D], unload=[none], load=[none]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch drag-load P_B: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 2; drag transfer path (DR/Z pick and press sequence)
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_A: source Z=410; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (410.0, True)}
+    Punch keep P_D: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(1, 1, 20.0, 20.0), (5, 1, 410, 410.0)]
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload: none
+
+CASE 054
+  Punch old: none
+  Punch new: [('P_C', 100, 370, '0', 'direct'), ('P_D', 100, 370, '1', 'drag')]
+  Die old:   [('D_A', 255, 410), ('D_C', 40, 410), ('D_D', 40, 500)]
+  Die new:   [('D_A', 255, 370), ('D_C', 40, 430)]
+  PunchChanger: valid; keep=[none], unload=[none], load=[1:P_D, 2:P_C]
+  DieChanger: valid; keep=[1:D_A, 2:D_C], unload=[1:D_D], load=[none]
+  StateMachine: M_RUN_PDRAGGING_LOAD (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch direct-load selection BLOCKED for ['P_C']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload: none
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load: none
+    Die keep: BLOCKED; no motion Invalid die mapping, inventory, overlap or channel boundary
+    Die unload D_D: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+
+CASE 055
+  Punch old: [('P_A', 100, 430, '1', 'drag'), ('P_D', 100, 390, '1', 'drag')]
+  Punch new: [('P_C', 100, 500, '0', 'drag'), ('P_D', 100, 390, '0', 'drag')]
+  Die old:   [('D_C', 100, 410)]
+  Die new:   [('D_A', 100, 500)]
+  PunchChanger: valid; keep=[1:P_D], unload=[1:P_A], load=[1:P_C]
+  DieChanger: valid; keep=[none], unload=[1:D_C], load=[1:D_A]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_A: source Z=430; mode=drag; axis targets={'ATC_DR': (51.0, True), 'ATC_DX': (81.0, True), 'ATC_Z': (430.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(7, 1, 390, 390)]
+    Die load selection order: ['D_A']
+    Die load D_A: neighbor movements=[]; insert Z=500.0; final Z=500.0
+    Die keep: none
+    Die unload D_C: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+CASE 056
+  Punch old: [('P_B', 255, 390, '0', 'drag')]
+  Punch new: [('P_A', 100, 410, '0', 'direct'), ('P_C', 40, 370, '0', 'direct')]
+  Die old:   [('D_A', 100, 430), ('D_B', 40, 390), ('D_C', 255, 500)]
+  Die new:   [('D_B', 40, 410), ('D_D', 255, 410)]
+  PunchChanger: valid; keep=[none], unload=[1:P_B], load=[1:P_A, 2:P_C]
+  DieChanger: valid; keep=[1:D_B], unload=[1:D_A, 2:D_C], load=[1:D_D]
+  StateMachine: M_RUN_PDRAGGING (Error=False)
+  Movement plans:
+    Punch direct-load selection order: ['P_A']
+    Punch direct-load P_A: neighbor rows []; insert Z=410.0; final Z=410.0
+    Punch direct-load selection BLOCKED for ['P_C']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_B: source Z=390; mode=drag; axis targets={'ATC_DR': (52.0, True), 'ATC_DX': (82.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection BLOCKED for ['D_D']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 420.0, None)]
+    Die unload D_A: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+    Die unload D_C: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+
+CASE 057
+  Punch old: [('P_C', 100, 390, '1', 'drag'), ('P_D', 100, 390, '0', 'drag')]
+  Punch new: [('P_C', 100, 370, '1', 'drag')]
+  Die old:   [('D_B', 255, 390), ('D_D', 100, 390)]
+  Die new:   [('D_C', 100, 370)]
+  PunchChanger: valid; keep=[1:P_C], unload=[1:P_D], load=[none]
+  DieChanger: valid; keep=[none], unload=[1:D_B, 2:D_D], load=[1:D_C]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_D: source Z=390; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (390.0, True)}
+    Punch keep P_C: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(6, 1, 370, 370)]
+    Die load selection order: ['D_C']
+    Die load D_C: neighbor movements=[]; insert Z=370.0; final Z=370.0
+    Die keep: none
+    Die unload D_B: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+    Die unload D_D: source Z=390; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (390.0, True)}
+
+CASE 058
+  Punch old: [('P_A', 100, 410, '0', 'drag'), ('P_B', 40, 370, '1', 'drag'), ('P_D', 100, 500, '1', 'drag')]
+  Punch new: [('P_A', 100, 370, '1', 'drag'), ('P_B', 40, 390, '1', 'drag'), ('P_C', 100, 500, '1', 'drag'), ('P_D', 100, 370, '1', 'drag')]
+  Die old:   [('D_B', 100, 390), ('D_D', 255, 500)]
+  Die new:   [('D_B', 100, 410), ('D_C', 100, 410)]
+  PunchChanger: valid; keep=[1:P_A, 2:P_B, 3:P_D], unload=[none], load=[1:P_C]
+  DieChanger: valid; keep=[1:D_B], unload=[1:D_D], load=[1:D_C]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_C: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 3; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep P_B: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch keep P_D: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load selection BLOCKED for ['D_C']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 2, 420.0, None)]
+    Die unload D_D: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+
+CASE 059
+  Punch old: [('P_B', 100, 370, '1', 'drag'), ('P_D', 40, 430, '1', 'direct')]
+  Punch new: [('P_A', 255, 500, '1', 'direct'), ('P_D', 40, 500, '0', 'direct')]
+  Die old:   none
+  Die new:   [('D_A', 100, 430), ('D_C', 255, 390)]
+  PunchChanger: valid; keep=[1:P_D], unload=[1:P_B], load=[1:P_A]
+  DieChanger: valid; keep=[none], unload=[none], load=[1:D_A, 2:D_C]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch direct-load selection BLOCKED for ['P_A']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload P_B: source Z=370; mode=drag; axis targets={'ATC_DR': (52.0, True), 'ATC_DX': (82.0, True), 'ATC_Z': (370.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate ops: [(1, 1, 20.0, 20.0), (7, 1, 500, 500.0)]
+    Die load selection order: ['D_A']
+    Die load D_A: neighbor movements=[]; insert Z=430.0; final Z=430.0
+    Die load selection BLOCKED for ['D_C']: no motion (No feasible die clearance plan)
+    Die keep: none
+    Die unload: none
+
+CASE 060
+  Punch old: [('P_C', 255, 410, '1', 'drag'), ('P_D', 40, 500, '0', 'direct')]
+  Punch new: [('P_A', 100, 500, '1', 'drag'), ('P_C', 255, 370, '0', 'drag'), ('P_D', 40, 390, '0', 'direct')]
+  Die old:   [('D_A', 100, 370), ('D_C', 255, 430), ('D_D', 40, 370)]
+  Die new:   [('D_C', 255, 410)]
+  PunchChanger: valid; keep=[1:P_C, 2:P_D], unload=[none], load=[1:P_A]
+  DieChanger: valid; keep=[1:D_C], unload=[1:D_A, 2:D_D], load=[none]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_A: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 1; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep P_D: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load: none
+    Die keep operation trace: [('DIRECT_SLIDE', 3, 420.0, None)]
+    Die unload D_A: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+    Die unload D_D: source Z=370; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (370.0, True)}
+
+CASE 061
+  Punch old: [('P_C', 40, 390, '0', 'drag'), ('P_D', 100, 410, '1', 'drag')]
+  Punch new: [('P_B', 40, 500, '1', 'direct'), ('P_C', 40, 500, '0', 'drag'), ('P_D', 100, 410, '0', 'drag')]
+  Die old:   none
+  Die new:   [('D_D', 255, 430)]
+  PunchChanger: valid; keep=[1:P_C, 2:P_D], unload=[none], load=[1:P_B]
+  DieChanger: valid; keep=[none], unload=[none], load=[1:D_D]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch direct-load selection BLOCKED for ['P_B']: no motion (INVALID: direct order geometry or inventory)
+    Punch unload: none
+    Punch keep P_C: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load selection order: ['D_D']
+    Die load D_D: neighbor movements=[]; insert Z=430.0; final Z=430.0
+    Die keep: none
+    Die unload: none
+
+CASE 062
+  Punch old: [('P_A', 40, 500, '1', 'direct'), ('P_C', 100, 390, '0', 'direct'), ('P_D', 40, 500, '1', 'direct')]
+  Punch new: [('P_A', 40, 370, '0', 'direct'), ('P_C', 100, 430, '1', 'direct'), ('P_D', 40, 410, '1', 'direct')]
+  Die old:   [('D_B', 100, 370)]
+  Die new:   [('D_B', 100, 370), ('D_D', 40, 390)]
+  PunchChanger: valid; keep=[1:P_A, 2:P_C, 3:P_D], unload=[none], load=[none]
+  DieChanger: valid; keep=[1:D_B], unload=[none], load=[1:D_D]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload: none
+    Punch keep P_D: BLOCKED; no motion (invalid geometry or clearance plan)
+    Punch rotation/relocate: BLOCKED; no motion (invalid geometry or relocation plan)
+    Die load selection BLOCKED for ['D_D']: no motion (No feasible die clearance plan)
+    Die keep operation trace: no physical operation
+    Die unload: none
+
+CASE 063
+  Punch old: [('P_A', 100, 430, '0', 'direct')]
+  Punch new: [('P_A', 100, 370, '0', 'direct'), ('P_D', 100, 390, '1', 'drag')]
+  Die old:   [('D_A', 100, 370), ('D_B', 100, 500), ('D_D', 40, 500)]
+  Die new:   [('D_A', 100, 410), ('D_C', 100, 500)]
+  PunchChanger: valid; keep=[1:P_A], unload=[none], load=[1:P_D]
+  DieChanger: valid; keep=[1:D_A], unload=[1:D_B, 2:D_D], load=[1:D_C]
+  StateMachine: M_RUN_PRELOCATE (Error=False)
+  Movement plans:
+    Punch drag-load P_D: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 5; drag transfer path (DR/Z pick and press sequence)
+    Punch unload: none
+    Punch keep P_A: offset=0.0; shift rows=[]
+    Punch rotation/relocate ops: [(1, 1, 50.0, 50.0), (5, 1, 370, 370.0)]
+    Die load selection BLOCKED for ['D_C']: no motion (No feasible die clearance plan)
+    Die keep operation trace: [('DIRECT_SLIDE', 1, 420.0, None)]
+    Die unload D_B: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+    Die unload D_D: source Z=500; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (500.0, True)}
+
+CASE 064
+  Punch old: [('P_A', 100, 410, '0', 'direct'), ('P_B', 255, 410, '1', 'drag'), ('P_C', 40, 430, '1', 'direct'), ('P_D', 255, 430, '1', 'drag')]
+  Punch new: none
+  Die old:   [('D_C', 100, 430)]
+  Die new:   [('D_A', 255, 390)]
+  PunchChanger: valid; keep=[none], unload=[1:P_B, 2:P_A, 3:P_D, 4:P_C], load=[none]
+  DieChanger: valid; keep=[none], unload=[1:D_C], load=[1:D_A]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_B: source Z=410; mode=drag; axis targets={'ATC_DR': (52.0, True), 'ATC_DX': (82.0, True), 'ATC_Z': (410.0, True)}
+    Punch unload P_A: source Z=410; mode=direct; axis targets={'ATC_DR': (54.0, True), 'ATC_DX': (84.0, True), 'ATC_Z': (410.0, True)}
+    Punch unload P_D: source Z=430; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (430.0, True)}
+    Punch unload P_C: source Z=430; mode=direct; axis targets={'ATC_DR': (62.0, True), 'ATC_DX': (92.0, True), 'ATC_Z': (430.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection order: ['D_A']
+    Die load D_A: neighbor movements=[]; insert Z=390.0; final Z=390.0
+    Die keep: none
+    Die unload D_C: source Z=430; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (430.0, True)}
+
+CASE 065
+  Punch old: [('P_C', 100, 410, '0', 'drag'), ('P_D', 100, 370, '0', 'drag')]
+  Punch new: [('P_A', 100, 430, '0', 'drag')]
+  Die old:   none
+  Die new:   [('D_A', 40, 390), ('D_B', 255, 390), ('D_C', 255, 500)]
+  PunchChanger: valid; keep=[none], unload=[1:P_C, 2:P_D], load=[1:P_A]
+  DieChanger: valid; keep=[none], unload=[none], load=[1:D_A, 2:D_B, 3:D_C]
+  StateMachine: M_RUN_PDRAGGING (Error=False)
+  Movement plans:
+    Punch drag-load P_A: axis targets={'ATC_DR': (55.0, True), 'ATC_Z': (110.0, True)}; warehouse drawer 1; drag transfer path (DR/Z pick and press sequence)
+    Punch unload P_C: source Z=410; mode=drag; axis targets={'ATC_DR': (53.0, True), 'ATC_DX': (83.0, True), 'ATC_Z': (410.0, True)}
+    Punch unload P_D: source Z=370; mode=drag; axis targets={'ATC_DR': (55.0, True), 'ATC_DX': (85.0, True), 'ATC_Z': (370.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection order: ['D_A']
+    Die load D_A: neighbor movements=[]; insert Z=390.0; final Z=390.0
+    Die load selection BLOCKED for ['D_B', 'D_C']: no motion (No feasible die clearance plan)
+    Die keep: none
+    Die unload: none
+
+CASE 066
+  Punch old: [('P_B', 40, 410, '1', 'direct'), ('P_D', 100, 430, '1', 'direct')]
+  Punch new: none
+  Die old:   [('D_C', 40, 410), ('D_D', 40, 430)]
+  Die new:   [('D_B', 40, 390), ('D_D', 40, 430)]
+  PunchChanger: valid; keep=[none], unload=[1:P_B, 2:P_D], load=[none]
+  DieChanger: valid; keep=[1:D_D], unload=[1:D_C], load=[1:D_B]
+  StateMachine: M_RUN_PUNLOAD_DIRECT (Error=False)
+  Movement plans:
+    Punch load: none
+    Punch unload P_B: source Z=410; mode=direct; axis targets={'ATC_DR': (58.0, True), 'ATC_DX': (88.0, True), 'ATC_Z': (410.0, True)}
+    Punch unload P_D: source Z=430; mode=direct; axis targets={'ATC_DR': (66.0, True), 'ATC_DX': (96.0, True), 'ATC_Z': (430.0, True)}
+    Punch keep: no Z-only change
+    Punch rotation/relocate: none
+    Die load selection order: ['D_B']
+    Die load D_B: neighbor movements=[]; insert Z=388.0; final Z=390.0
+    Die keep operation trace: no physical operation
+    Die unload D_C: source Z=410; axis targets={'ATC_DX': (77.0, True), 'ATC_DR': (55.0, True), 'ATC_Z': (410.0, True)}
+
+PAIRWISE AND CYCLE SUMMARY
+==========================
+Input factors: 52; factor pairs: 1326; value-pair requirements: 12508; coverage: complete.
+Cases with both changers accepted: 66/66; changer-rejected cases: 0; StateMachine error cases: 0.
+Blocked/rejected planner outcomes: 93; reported movement-plan rows: 269.
+
+INTERPRETATION
+==============
+This is pairwise coverage, not the full Cartesian product and not a proof
+of correctness for every multi-factor interaction. A blocked geometry is
+reported as a fail-closed result, not counted as a valid motion plan.
+This report does not replace CODESYS compilation, PLC/watchdog timing,
+hardware-in-the-loop, or supervised machine commissioning.
