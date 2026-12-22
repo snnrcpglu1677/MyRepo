@@ -69,6 +69,7 @@ def fixture(rotation):
             "Local_RotArm_State": "L_RotArm_Ready_For_Load",
             "PhysicalRotation": "", "RotationCycleRequested": False,
             "RotationRecordError": False, "PunchRecordCommitted": False, "LoadedPunchCount": 1,
+            "DirectPending": [False, True] + [False] * 14,
             "Current_Punch_Count": 0, "LoadError": False, "LoadDone": False,
             "Fmsc_PLC_IO": SimpleNamespace(Rotation_Arm_Punch_Lock_Valve=False,
                                             Rotation_Arm_Punch_Unlock_Valve=False,
@@ -240,24 +241,32 @@ class DirectLoadingTests(unittest.TestCase):
                 self.assertEqual(env["Current_PunchIndex"], 0)
                 self.assertEqual(env["Local_RotArm_State"], 0)
 
-    def test_next_punch_does_not_wait_for_arm_home(self):
+    def test_next_selection_waits_for_arm_home(self):
         env = fixture("0")
         state("PLD_L10_DONE", env)
         env["LoadedPunchCount"] = 2
         env["Retain_LoadPunchList"][2, 2] = "0"
+        env["DirectPending"][2] = True
         env["RotArm_ReadyForLoad"] = False
         env["Local_RotArm_State"] = "L_RotArm_Rotation_Interrupt_Active"
         state("PLD_L17_DONE", env)
-        self.assertEqual(env["Current_PunchIndex"], 2)
+        self.assertEqual(env["Current_PunchIndex"], 1)
+        self.assertFalse(env["DirectSelectPending"])
         self.assertEqual(env["Current_Punch_Count"], 1)
         self.assertFalse(env["LoadDone"])
         self.assertEqual(env["Local_RotArm_State"], "L_RotArm_Rotation_Interrupt_Active")
+        env["RotArm_ReadyForLoad"] = True
+        env["Local_RotArm_State"] = "L_RotArm_Ready_For_Load"
+        state("PLD_L17_DONE", env)
+        self.assertEqual(env["Current_PunchIndex"], 0)
+        self.assertTrue(env["DirectSelectPending"])
 
     def test_next_punch_resets_record_latch_before_final_wait(self):
         env = fixture("0")
         state("PLD_L10_DONE", env)
         env["LoadedPunchCount"] = 2
         env["Retain_LoadPunchList"][2, 2] = "0"
+        env["DirectPending"][2] = True
         env["Retain_LoadPunchList"][2, 8] = "0"
         env["Retain_LoadPunchList"][2, 12] = "2"
         env["Retain_ATCLoadPunchList"][2, 2] = "4"
@@ -266,6 +275,12 @@ class DirectLoadingTests(unittest.TestCase):
         env["RotArm_ReadyForLoad"] = False
         state("PLD_L17_DONE", env)
         self.assertTrue(env["PunchRecordCommitted"])
+        env["RotArm_ReadyForLoad"] = True
+        state("PLD_L17_DONE", env)
+        self.assertTrue(env["DirectSelectPending"])
+        # This test exercises the commit latch; selection is tested with valid
+        # geometry in the V8 source-subset tests.
+        env["Current_PunchIndex"] = 2
         fragment = "IF (Current_PunchIndex <> 0) AND" + SOURCE.split(
             "IF (Current_PunchIndex <> 0) AND", 1)[1].split(
                 "(* ============================================================ *)", 1)[0]
@@ -278,6 +293,7 @@ class DirectLoadingTests(unittest.TestCase):
             env["Retain_LoadPunchList"][2, col] = env["Retain_LoadPunchList"][1, col]
             env["PFields"][2, col] = env["PFields"][1, col]
         env["ClearanceTargetRow"], env["ClearanceTargetSlot"] = 2, 2
+        env["RotArm_ReadyForLoad"] = False
         state("PLD_L10_DONE", env)
         state("PLD_L17_DONE", env)
         self.assertEqual(env["Current_Punch_Count"], 2)

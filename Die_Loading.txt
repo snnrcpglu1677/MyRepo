@@ -119,6 +119,16 @@ VAR
   ShiftCount, ShiftDirection, Direction, Chosen, Best : INT;
   TargetRow, TargetDrawer, TargetSlot : INT;
   side, n, row, j : INT;
+  (* Selection is pure planning, one trial per scan, before either worker runs. *)
+  SelectionPending, SelectSnapshotReady, SelectStable, TrialInputValid : BOOL;
+  LoadCompleted : ARRAY[1..15] OF BOOL;
+  CompletedCount, SelectPass, SelectCandidate, SelectNext, TrialIndex : INT;
+  BestImmediate, BestLookahead, CandidateLookahead, SelectedIndex, BestSelectedRow, TrialCost : INT;
+  ImmediateCost : ARRAY[1..15] OF INT;
+  SelectOld, SelectWanted, SelectLoad, SelectATC : ARRAY[1..15,1..12] OF STRING(255);
+  SelectUsed : ARRAY[1..20,1..15] OF BOOL;
+  SelectLower, SelectUpper, SelectOffset : LREAL;
+  TrialRow, TrialDrawer, TrialSlot, FirstRow, FirstDrawer, FirstSlot : INT;
   
 END_VAR
 (* ------------------------------------------------------------ *)
@@ -165,6 +175,8 @@ IF Abort_Cycle OR General_Stop OR StartupAbort THEN
   LastInitializedDie := 0;
 
   LoadedDieCount := 0;
+  SelectionPending := FALSE;
+  SelectSnapshotReady := FALSE;
 
   Local_Shuttle_State := 0;
   Local_WareHouse_State := 0;
@@ -241,13 +253,19 @@ END_IF
 (* ------------------------------------------------------------ *)
 (* Start handshake + init die count + set initial die index     *)
 (* ------------------------------------------------------------ *)
-IF risingStart THEN
+IF risingStart AND NOT initiated THEN
   initiated := TRUE;
   LoadBusy := TRUE;
   LoadError := FALSE;
   LoadDone := FALSE;
 
   LoadedDieCount := 0;
+  CompletedCount := 0;
+  SelectionPending := FALSE;
+  SelectSnapshotReady := FALSE;
+  FOR i := 1 TO 15 DO
+    LoadCompleted[i] := FALSE;
+  END_FOR;
   FOR i := 1 TO 15 DO
     IF Retain_LoadDieList[i,3] <> '' THEN
       LoadedDieCount := i;
@@ -269,15 +287,12 @@ IF risingStart THEN
     DLoad_SH_SubStates := DLoad_SH_SubState.SH_IDLE;
 
   ELSE
-    Current_DieIndex := 1;
+    Current_DieIndex := 0;
     Current_DieLoaded := TRUE;
     LoadDone := FALSE;
-
-    Local_WareHouse_State := WareHouse_States.L_DDrawer_pickup_starting;
-    DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L09_INIT;
-
-    Local_Shuttle_State := Shuttle_States.L_Shuttle_starts_DPick_Up;
-    DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L10_INIT;
+    SelectionPending := TRUE;
+    Local_WareHouse_State := 0;
+    Local_Shuttle_State := 0;
   END_IF;
 
   LoadStartAck := TRUE;
@@ -297,6 +312,380 @@ ELSE
   END_IF;
 END_IF
 
+
+(* Select against a stable snapshot; trials never start workers or command motion. *)
+IF initiated AND SelectionPending THEN
+  arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+  IF NOT SelectSnapshotReady THEN
+    FOR i := 1 TO 15 DO
+      FOR j := 1 TO 12 DO
+        SelectOld[i,j] := DFields_Old[i,j];
+        SelectWanted[i,j] := DFields[i,j];
+        SelectLoad[i,j] := Retain_LoadDieList[i,j];
+        SelectATC[i,j] := Retain_ATCLoadDieList[i,j];
+      END_FOR;
+      ImmediateCost[i] := 16;
+    END_FOR;
+    FOR i := 1 TO 20 DO
+      FOR j := 1 TO 15 DO
+        SelectUsed[i,j] := DieUsed[i,j];
+      END_FOR;
+    END_FOR;
+    SelectLower := REAL_TO_LREAL(Retain_ZParameters[9]);
+    SelectUpper := REAL_TO_LREAL(Retain_ZParameters[18]);
+    SelectOffset := REAL_TO_LREAL(Retain_ZParameters[19]);
+    SelectPass := 1;
+    SelectCandidate := 1;
+    SelectNext := 1;
+    BestImmediate := 16;
+    BestLookahead := 17;
+    CandidateLookahead := 16;
+    SelectedIndex := 0;
+    BestSelectedRow := 16;
+    SelectSnapshotReady := TRUE;
+  END_IF;
+  SelectStable := (SelectLower = REAL_TO_LREAL(Retain_ZParameters[9])) AND
+                  (SelectUpper = REAL_TO_LREAL(Retain_ZParameters[18])) AND
+                  (SelectOffset = REAL_TO_LREAL(Retain_ZParameters[19]));
+  FOR i := 1 TO 15 DO
+    FOR j := 1 TO 12 DO
+      IF (SelectOld[i,j] <> DFields_Old[i,j]) OR
+         (SelectWanted[i,j] <> DFields[i,j]) OR
+         (SelectLoad[i,j] <> Retain_LoadDieList[i,j]) OR
+         (SelectATC[i,j] <> Retain_ATCLoadDieList[i,j]) THEN
+        SelectStable := FALSE;
+      END_IF;
+    END_FOR;
+  END_FOR;
+  FOR i := 1 TO 20 DO
+    FOR j := 1 TO 15 DO
+      IF SelectUsed[i,j] <> DieUsed[i,j] THEN
+        SelectStable := FALSE;
+      END_IF;
+    END_FOR;
+  END_FOR;
+  IF NOT SelectStable THEN
+    LoadError := TRUE;
+    ClearanceErrorText := 'Die selection inputs changed; check inventory';
+    LoadBusy := FALSE;
+    initiated := FALSE;
+    General_Stop := TRUE;
+    lastStartCmd := LoadStartCmd;
+    RETURN;
+  END_IF;
+
+  IF LoadStartCmd THEN
+    TrialIndex := 0;
+    IF SelectPass = 1 THEN
+      IF SelectCandidate <= LoadedDieCount THEN
+        IF NOT LoadCompleted[SelectCandidate] THEN
+          TrialIndex := SelectCandidate;
+        END_IF;
+      ELSE
+        SelectPass := 2;
+        SelectCandidate := 1;
+        SelectNext := 0;
+      END_IF;
+    ELSIF SelectCandidate <= LoadedDieCount THEN
+      IF NOT LoadCompleted[SelectCandidate] AND
+         (ImmediateCost[SelectCandidate] = BestImmediate) AND (BestImmediate < 16) THEN
+        IF SelectNext <= LoadedDieCount THEN
+          IF (SelectNext <> SelectCandidate) AND NOT LoadCompleted[SelectNext] THEN
+            TrialIndex := SelectNext;
+          END_IF;
+        END_IF;
+      END_IF;
+    END_IF;
+
+    IF TrialIndex <> 0 THEN
+      TrialInputValid := TRUE;
+      TrialRow := STRING_TO_INT(Retain_LoadDieList[TrialIndex,12]);
+      TrialDrawer := STRING_TO_INT(Retain_ATCLoadDieList[TrialIndex,2]);
+      TrialSlot := STRING_TO_INT(Retain_ATCLoadDieList[TrialIndex,3]);
+      IF (TrialRow < 1) OR (TrialRow > 15) OR (TrialDrawer < 1) OR
+         (TrialDrawer > 20) OR (TrialSlot < 1) OR (TrialSlot > 15) THEN
+        TrialInputValid := FALSE;
+      ELSE
+        IF (DFields_Old[TrialRow,3] <> '') OR DieUsed[TrialDrawer,TrialSlot] OR
+           (Retain_LoadDieList[TrialIndex,3] = '') OR
+           (Retain_LoadDieList[TrialIndex,6] = '') OR
+           (Retain_LoadDieList[TrialIndex,7] = '') OR
+           (DFields[TrialRow,3] <> Retain_LoadDieList[TrialIndex,3]) OR
+           (DFields[TrialRow,6] <> Retain_LoadDieList[TrialIndex,6]) OR
+           (DFields[TrialRow,7] <> Retain_LoadDieList[TrialIndex,7]) THEN
+          TrialInputValid := FALSE;
+        END_IF;
+      END_IF;
+      Lower := SelectLower;
+      Upper := SelectUpper;
+      ShiftZOffset := SelectOffset;
+      TargetCenter := STRING_TO_LREAL(Retain_LoadDieList[TrialIndex,6]) + ShiftZOffset;
+      TargetWidth := STRING_TO_LREAL(Retain_LoadDieList[TrialIndex,7]);
+      FOR i := 1 TO 15 DO
+        Present[i] := DFields_Old[i,3] <> '';
+        Center[i] := 0.0;
+        Width[i] := 0.0;
+        IF Present[i] THEN
+          Center[i] := STRING_TO_LREAL(DFields_Old[i,6]) + ShiftZOffset;
+          Width[i] := STRING_TO_LREAL(DFields_Old[i,7]);
+        END_IF;
+      END_FOR;
+      IF SelectPass = 2 THEN
+        FirstRow := STRING_TO_INT(Retain_LoadDieList[SelectCandidate,12]);
+        FirstDrawer := STRING_TO_INT(Retain_ATCLoadDieList[SelectCandidate,2]);
+        FirstSlot := STRING_TO_INT(Retain_ATCLoadDieList[SelectCandidate,3]);
+        IF (TrialRow = FirstRow) OR
+           ((TrialDrawer = FirstDrawer) AND (TrialSlot = FirstSlot)) THEN
+          TrialInputValid := FALSE;
+        END_IF;
+        Present[FirstRow] := TRUE;
+        Center[FirstRow] := STRING_TO_LREAL(Retain_LoadDieList[SelectCandidate,6]) + ShiftZOffset;
+        Width[FirstRow] := STRING_TO_LREAL(Retain_LoadDieList[SelectCandidate,7]);
+      END_IF;
+      (* Same clearance geometry as Phase 1; temporary arrays only. *)
+  PlanValid := TRUE;
+ShiftCount := 0;
+ShiftDirection := 0;
+InsertCenter := TargetCenter;
+LeftBlocked := FALSE;
+RightBlocked := FALSE;
+TargetLeft := TargetCenter - TargetWidth / 2.0;
+TargetRight := TargetCenter + TargetWidth / 2.0;
+IF (Lower >= Upper) OR (TargetWidth <= 0.0) OR
+   (TargetLeft < Lower) OR (TargetRight > Upper) THEN
+  PlanValid := FALSE;
+END_IF;
+FOR i := 1 TO 15 DO
+  IF Present[i] THEN
+    IF Width[i] <= 0.0 THEN
+      PlanValid := FALSE;
+    END_IF;
+    IF (Center[i] - Width[i] / 2.0 < Upper) AND
+       (Center[i] + Width[i] / 2.0 > Lower) THEN
+      IF (Center[i] - Width[i] / 2.0 < Lower) OR
+         (Center[i] + Width[i] / 2.0 > Upper) THEN
+        PlanValid := FALSE;
+      END_IF;
+    ELSE
+      PlanValid := FALSE;
+    END_IF;
+    IF (Center[i] - Width[i] / 2.0 < TargetRight) AND
+       (Center[i] + Width[i] / 2.0 > TargetLeft) THEN
+      PlanValid := FALSE;
+    END_IF;
+    IF (Center[i] + Width[i] / 2.0 <= TargetLeft) AND
+       (Center[i] + Width[i] / 2.0 > TargetLeft - 5.0) THEN
+      LeftBlocked := TRUE;
+    END_IF;
+    IF (Center[i] - Width[i] / 2.0 >= TargetRight) AND
+       (Center[i] - Width[i] / 2.0 < TargetRight + 5.0) THEN
+      RightBlocked := TRUE;
+    END_IF;
+    FOR j := 1 TO 15 DO
+      IF Present[j] AND (i <> j) AND
+         (Center[i] - Width[i] / 2.0 < Center[j] + Width[j] / 2.0) AND
+         (Center[i] + Width[i] / 2.0 > Center[j] - Width[j] / 2.0) THEN
+        PlanValid := FALSE;
+      END_IF;
+    END_FOR;
+  END_IF;
+END_FOR;
+FOR side := 1 TO 2 DO
+  ValidSide[side] := TRUE;
+  CountSide[side] := 0;
+  IF side = 1 THEN
+    Direction := -1;
+    Edge := TargetLeft;
+  ELSE
+    Direction := 1;
+    Edge := TargetRight;
+  END_IF;
+  FOR i := 1 TO 15 DO
+    TempLeft[i] := Center[i] - Width[i] / 2.0;
+    TempRight[i] := Center[i] + Width[i] / 2.0;
+    Chain[side,i] := 0;
+  END_FOR;
+  IF LeftBlocked AND RightBlocked THEN
+    FOR n := 1 TO 15 DO
+      Best := 0;
+      IF side = 1 THEN
+        BestEdge := Lower - 1.0;
+      ELSE
+        BestEdge := Upper + 1.0;
+      END_IF;
+      FOR i := 1 TO 15 DO
+        IF Present[i] THEN
+          IF (side = 1) AND (Center[i] + Width[i] / 2.0 <= Edge) AND
+             (Center[i] + Width[i] / 2.0 > BestEdge) THEN
+            Best := i;
+            BestEdge := Center[i] + Width[i] / 2.0;
+          ELSIF (side = 2) AND (Center[i] - Width[i] / 2.0 >= Edge) AND
+                (Center[i] - Width[i] / 2.0 < BestEdge) THEN
+            Best := i;
+            BestEdge := Center[i] - Width[i] / 2.0;
+          END_IF;
+        END_IF;
+      END_FOR;
+      IF Best = 0 THEN
+        EXIT;
+      END_IF;
+      IF ((side = 1) AND (BestEdge <= Edge - 5.0)) OR
+         ((side = 2) AND (BestEdge >= Edge + 5.0)) THEN
+        EXIT;
+      END_IF;
+      CountSide[side] := CountSide[side] + 1;
+      Chain[side,CountSide[side]] := Best;
+      IF side = 1 THEN
+        Edge := Center[Best] - Width[Best] / 2.0;
+      ELSE
+        Edge := Center[Best] + Width[Best] / 2.0;
+      END_IF;
+    END_FOR;
+  END_IF;
+  FOR n := CountSide[side] TO 1 BY -1 DO
+    row := Chain[side,n];
+    SweepLeft := MIN(TempLeft[row], TempLeft[row] + INT_TO_LREAL(Direction) * 5.0);
+    SweepRight := MAX(TempRight[row], TempRight[row] + INT_TO_LREAL(Direction) * 5.0);
+    IF (SweepLeft < Lower) OR (SweepRight > Upper) THEN
+      ValidSide[side] := FALSE;
+    END_IF;
+    FOR i := 1 TO 15 DO
+      IF Present[i] AND (i <> row) AND
+         (SweepLeft < TempRight[i]) AND (SweepRight > TempLeft[i]) THEN
+        ValidSide[side] := FALSE;
+      END_IF;
+    END_FOR;
+    TempLeft[row] := TempLeft[row] + INT_TO_LREAL(Direction) * 5.0;
+    TempRight[row] := TempRight[row] + INT_TO_LREAL(Direction) * 5.0;
+  END_FOR;
+  Offset := INT_TO_LREAL(Direction) * 2.0;
+  IF NOT LeftBlocked AND NOT RightBlocked THEN
+    Offset := 0.0;
+  ELSIF (NOT LeftBlocked AND (side <> 1)) OR (NOT RightBlocked AND (side <> 2)) THEN
+    ValidSide[side] := FALSE;
+  END_IF;
+  SweepLeft := TargetLeft + MIN(0.0, Offset);
+  SweepRight := TargetRight + MAX(0.0, Offset);
+  IF (SweepLeft < Lower) OR (SweepRight > Upper) THEN
+    ValidSide[side] := FALSE;
+  END_IF;
+  FOR i := 1 TO 15 DO
+    IF Present[i] AND (SweepLeft < TempRight[i]) AND (SweepRight > TempLeft[i]) THEN
+      ValidSide[side] := FALSE;
+    END_IF;
+  END_FOR;
+  FOR n := 1 TO CountSide[side] DO
+    row := Chain[side,n];
+    SweepLeft := MIN(TempLeft[row], Center[row] - Width[row] / 2.0);
+    SweepRight := MAX(TempRight[row], Center[row] + Width[row] / 2.0);
+    IF (SweepLeft < TargetRight) AND (SweepRight > TargetLeft) THEN
+      ValidSide[side] := FALSE;
+    END_IF;
+    FOR i := 1 TO 15 DO
+      IF Present[i] AND (i <> row) AND
+         (SweepLeft < TempRight[i]) AND (SweepRight > TempLeft[i]) THEN
+        ValidSide[side] := FALSE;
+      END_IF;
+    END_FOR;
+    TempLeft[row] := Center[row] - Width[row] / 2.0;
+    TempRight[row] := Center[row] + Width[row] / 2.0;
+  END_FOR;
+END_FOR;
+Chosen := 0;
+IF LeftBlocked AND RightBlocked THEN
+  IF ValidSide[1] AND (NOT ValidSide[2] OR (CountSide[1] <= CountSide[2])) THEN
+    Chosen := 1;
+  ELSIF ValidSide[2] THEN
+    Chosen := 2;
+  END_IF;
+ELSIF LeftBlocked THEN
+  IF ValidSide[2] THEN
+    Chosen := 2;
+  END_IF;
+ELSIF RightBlocked THEN
+  IF ValidSide[1] THEN
+    Chosen := 1;
+  END_IF;
+ELSIF ValidSide[1] THEN
+  Chosen := 1;
+END_IF;
+IF Chosen = 0 THEN
+  PlanValid := FALSE;
+END_IF;
+IF PlanValid THEN
+  ShiftCount := CountSide[Chosen];
+  IF LeftBlocked OR RightBlocked THEN
+    IF Chosen = 1 THEN
+      ShiftDirection := -1;
+    ELSE
+      ShiftDirection := 1;
+    END_IF;
+  END_IF;
+  InsertCenter := TargetCenter + INT_TO_LREAL(ShiftDirection) * 2.0;
+  FOR i := 1 TO ShiftCount DO
+    ShiftRow[i] := Chain[Chosen,i];
+  END_FOR;
+END_IF;
+      TrialCost := 16;
+      IF TrialInputValid AND PlanValid THEN
+        TrialCost := ShiftCount;
+      END_IF;
+      IF SelectPass = 1 THEN
+        ImmediateCost[SelectCandidate] := TrialCost;
+        IF TrialCost < BestImmediate THEN
+          BestImmediate := TrialCost;
+        END_IF;
+      ELSIF TrialCost < CandidateLookahead THEN
+        CandidateLookahead := TrialCost;
+      END_IF;
+    END_IF;
+
+    IF SelectPass = 1 THEN
+      SelectCandidate := SelectCandidate + 1;
+    ELSIF SelectCandidate <= LoadedDieCount THEN
+      IF LoadCompleted[SelectCandidate] OR
+         (ImmediateCost[SelectCandidate] <> BestImmediate) OR (BestImmediate = 16) THEN
+        SelectCandidate := SelectCandidate + 1;
+        SelectNext := 1;
+        CandidateLookahead := 16;
+      ELSIF SelectNext <= LoadedDieCount THEN
+        SelectNext := SelectNext + 1;
+      ELSE
+        IF LoadedDieCount - CompletedCount = 1 THEN
+          CandidateLookahead := 0;
+        END_IF;
+        TrialRow := STRING_TO_INT(Retain_LoadDieList[SelectCandidate,12]);
+        IF (CandidateLookahead < BestLookahead) OR
+           ((CandidateLookahead = BestLookahead) AND (TrialRow < BestSelectedRow)) THEN
+          BestLookahead := CandidateLookahead;
+          SelectedIndex := SelectCandidate;
+          BestSelectedRow := TrialRow;
+        END_IF;
+        SelectCandidate := SelectCandidate + 1;
+        SelectNext := 1;
+        CandidateLookahead := 16;
+      END_IF;
+    ELSE
+      IF SelectedIndex = 0 THEN
+        LoadError := TRUE;
+        ClearanceErrorText := 'No feasible die clearance plan';
+        LoadBusy := FALSE;
+        initiated := FALSE;
+        General_Stop := TRUE;
+      ELSE
+        Current_DieIndex := SelectedIndex;
+        SelectionPending := FALSE;
+        SelectSnapshotReady := FALSE;
+      END_IF;
+    END_IF;
+  END_IF;
+  lastStartCmd := LoadStartCmd;
+  RETURN;
+END_IF;
 
 (* ------------------------------------------------------------ *)
 (* New die initialization                                       *)
@@ -1927,9 +2316,11 @@ IF LoadStartCmd THEN
           ShiftState := 0;
           Phase := 4;
           ELSE
-          Current_DieIndex := Current_DieIndex + 1;
+          LoadCompleted[Current_DieIndex] := TRUE;
+          CompletedCount := CompletedCount + 1;
+          Current_DieIndex := 0;
 
-          IF Current_DieIndex > LoadedDieCount THEN
+          IF CompletedCount >= LoadedDieCount THEN
 			deneme:=TRUE;
             Current_DieIndex := 0;
             Current_DieLoaded := FALSE;
@@ -1947,6 +2338,8 @@ IF LoadStartCmd THEN
           ELSE
             Current_DieLoaded := TRUE;
             LastInitializedDie := 0;
+            SelectionPending := TRUE;
+            SelectSnapshotReady := FALSE;
 
             WH_TargetDrawerIdx := 0;
             WH_TargetRackID := 0;
@@ -1972,11 +2365,10 @@ IF LoadStartCmd THEN
             SH_Z_MoveRequested := FALSE;
             SH_Z_Done := FALSE;
 
-            Local_WareHouse_State := WareHouse_States.L_DDrawer_pickup_starting;
-            DLoad_WH_SubStates := DLoad_WH_SubState.DLD_L09_INIT;
-
-            Local_Shuttle_State := Shuttle_States.L_Shuttle_starts_DPick_Up;
-            DLoad_SH_SubStates := DLoad_SH_SubState.DLD_L10_INIT;
+            Local_WareHouse_State := 0;
+            DLoad_WH_SubStates := DLoad_WH_SubState.DLD_IDLE;
+            Local_Shuttle_State := 0;
+            DLoad_SH_SubStates := DLoad_SH_SubState.SH_IDLE;
           END_IF;
           END_IF;
 

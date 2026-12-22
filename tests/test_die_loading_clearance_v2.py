@@ -60,6 +60,7 @@ def fixture(positions):
            "InventorySnapshot": Matrix(15, 12), "Chain": Matrix(2, 15, 0),
            "ValidSide": [False] * 3, "CountSide": [0] * 3,
            "LoadError": False, "Current_Die_Count": 5, "LoadedDieCount": 1,
+           "CompletedCount": 0, "LoadCompleted": [False] * 16,
            "DLoad_WH_SubState": Names(), "DLoad_SH_SubState": Names(),
            "Shuttle_States": Names(), "WareHouse_States": Names(),
            "LoadBusy": True, "LoadDone": False, "initiated": True, "TargetCommitted": False}

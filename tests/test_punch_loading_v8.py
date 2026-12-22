@@ -3,6 +3,7 @@
 import re
 import random
 import unittest
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -104,6 +105,7 @@ def fixture(neighbors=(), lower=0, upper=1000, z_offset=0):
         "PhysicalRotation": "0", "LoadedPunchCount": 1, "Current_Punch_Count": 0,
         "LoadDone": False, "LoadBusy": True, "initiated": True,
         "Current_PunchLoaded": True, "LastInitializedPunch": 1,
+        "DirectPending": [False, True] + [False] * 14,
     }
     for name in ("ClearanceShiftRow", "ClearanceLeftChain", "ClearanceRightChain",
                  "ClearanceOriginalZ", "ClearanceWidth", "ClearanceZAtPlan",
@@ -122,6 +124,217 @@ def plan(env):
         if env["LoadError"]:
             break
     return env
+
+
+@lru_cache(maxsize=1)
+def selector():
+    fragment = SOURCE.split("(* BEGIN DIRECT ORDER SELECTION", 1)[1]
+    fragment = fragment.split("(* END DIRECT ORDER SELECTION *)", 1)[0]
+    fragment = fragment.split("*)", 1)[1]
+    fragment = re.sub(r"\(\*.*?\*\)", "", fragment, flags=re.S)
+    scope = {
+        "LEN": len, "MID": lambda value, length, pos: value[pos - 1:pos - 1 + length],
+        "STRING_TO_INT": integer, "INT_TO_STRING": str, "STRING_TO_LREAL": float,
+        "REAL_TO_LREAL": float,
+    }
+    exec(compile_st_subset(fragment), scope)
+    return scope["preflight"]
+
+
+def select_step(env):
+    for name in ("SelectPresent", "SelectZ", "SelectWidth", "SelectTargetZ",
+                 "SelectTargetWidth", "SelectRow", "SelectDrawer", "SelectSlot",
+                 "SelectOldDrawer", "SelectOldSlot", "SelectOldName", "SelectOldZText",
+                 "SelectOldWidthText", "SelectLoadName", "SelectLoadZText",
+                 "SelectLoadWidthText", "SelectLoadRotation", "SelectOldHole", "SelectTargetHole"):
+        env.setdefault(name, [0] * 17)
+    env.setdefault("LoadStartCmd", True)
+    env.update(selector()(env))
+    return env
+
+
+def select(env):
+    for _ in range(260):
+        select_step(env)
+        if not env["DirectSelectPending"] or env["LoadError"]:
+            return env
+    raise AssertionError("selection did not finish")
+
+
+def order_fixture(positions):
+    env = fixture([(500, 100, 4, 3)])
+    load, atc, fields = (env[key] for key in
+                         ("Retain_LoadPunchList", "Retain_ATCLoadPunchList", "PFields"))
+    env["LoadedPunchCount"] = len(positions)
+    env["DirectPending"] = [False] + [True] * len(positions) + [False] * (15 - len(positions))
+    env["DirectSelectPending"] = True
+    env["Current_PunchIndex"] = 0
+    for index, position in enumerate(positions, 1):
+        row = 10 + sorted(positions).index(position)
+        name = f"target{position}"
+        for col, value in ((2, "0"), (3, name), (6, str(position)), (7, "40"),
+                           (8, "0"), (10, "4"), (11, str(index)), (12, str(row))):
+            load[index, col] = value
+        atc[index, 2], atc[index, 3] = "4", str(index)
+        fields[row, 3], fields[row, 6], fields[row, 7], fields[row, 8] = name, str(position), "40", "0"
+    return env
+
+
+class DirectOrderTests(unittest.TestCase):
+    def test_start_marks_only_direct_list_rows_pending(self):
+        env = order_fixture((390, 430))
+        env["LoadedPunchCount"] = 3
+        env["Retain_LoadPunchList"][2, 2] = "1"
+        env["Retain_LoadPunchList"][3, 2] = "0"
+        env["DirectPending"] = [True] * 16
+        fragment = "NextDirectPunchIndex := 0;" + SOURCE.split(
+            "  NextDirectPunchIndex := 0;", 1)[1].split("  IF NOT LoadListValid THEN", 1)[0]
+        scope = {}
+        exec(compile_st_subset(fragment), scope)
+        env.update(scope["preflight"](env))
+        self.assertEqual(env["DirectPending"][1:], [True, False, True] + [False] * 12)
+
+    def test_lookahead_prefers_inward_on_both_sides_in_either_list_order(self):
+        for positions, inward in (((390, 430), 430), ((430, 390), 430),
+                                  ((570, 610), 570), ((610, 570), 570)):
+            with self.subTest(positions=positions):
+                env = select(order_fixture(positions))
+                self.assertFalse(env["LoadError"])
+                self.assertEqual(env["Current_PunchIndex"], positions.index(inward) + 1)
+                self.assertEqual((env["SelectBestImmediate"], env["SelectBestLookahead"]), (0, 0))
+                plan(env)
+                self.assertFalse(env["LoadError"])
+
+    def test_pfields_row_breaks_remaining_ties_and_drag_is_ignored(self):
+        env = order_fixture((200, 100))
+        env["LoadedPunchCount"] = 3
+        env["Retain_LoadPunchList"][3, 2] = "1"
+        env["DirectPending"][3] = False
+        select(env)
+        self.assertEqual(env["Current_PunchIndex"], 2)
+
+    def test_one_trial_per_scan_and_no_motion_for_full_list(self):
+        env = fixture()
+        env["LoadedPunchCount"] = 15
+        env["Current_PunchIndex"] = 0
+        env["DirectPending"] = [False] + [True] * 15
+        env["DirectSelectPending"] = True
+        load, atc, fields = (env[key] for key in
+                             ("Retain_LoadPunchList", "Retain_ATCLoadPunchList", "PFields"))
+        for index in range(1, 16):
+            row, pos = 16 - index, 50 + 60 * (15 - index)
+            name = f"target{row}"
+            for col, value in ((2, "0"), (3, name), (6, str(pos)), (7, "40"),
+                               (8, "0"), (10, "4"), (11, str(index)), (12, str(row))):
+                load[index, col] = value
+            atc[index, 2], atc[index, 3] = "4", str(index)
+            fields[row, 3], fields[row, 6], fields[row, 7], fields[row, 8] = name, str(pos), "40", "0"
+        scans = 0
+        while env["DirectSelectPending"]:
+            previous = (env.get("SelectCandidate", 1), env.get("SelectPass", 0))
+            for axis in env["arAxes"].values():
+                axis.AxisTravelRequestAbs = True
+            select_step(env)
+            scans += 1
+            self.assertFalse(env["LoadError"])
+            self.assertTrue(all(not axis.AxisTravelRequestAbs for axis in env["arAxes"].values()))
+            if env["DirectSelectPending"]:
+                self.assertEqual(env["Current_PunchIndex"], 0)
+                self.assertTrue(env["lastStartCmd"])
+                self.assertIn((env["SelectCandidate"], env["SelectPass"]),
+                              ((previous[0], previous[1] + 1), (previous[0] + 1, 0)))
+            self.assertLessEqual(scans, 240)
+        self.assertEqual(scans, 240)
+        self.assertEqual(env["Current_PunchIndex"], 15)
+
+    def test_changed_selection_inputs_abort_before_motion(self):
+        def mutate_old(env):
+            env["PFields_Old"][1, 6] = "501"
+
+        def mutate_target(env):
+            env["PFields"][10, 7] = "41"
+
+        def mutate_offset(env):
+            env["PunchHoleOffset"][4, 3] = 1
+
+        def mutate_used(env):
+            env["PunchUsed"][4, 1] = True
+
+        def mutate_limits(env):
+            env["Retain_ZParameters"][18] = 900
+
+        for mutate in (mutate_old, mutate_target, mutate_offset, mutate_used, mutate_limits):
+            with self.subTest(mutation=mutate.__name__):
+                env = order_fixture((390, 430))
+                select_step(env)
+                self.assertTrue(env["DirectSelectPending"])
+                mutate(env)
+                for axis in env["arAxes"].values():
+                    axis.AxisTravelRequestAbs = True
+                select_step(env)
+                self.assertTrue(env["ClearancePlanError"])
+                self.assertEqual(env["Current_PunchIndex"], 0)
+                self.assertTrue(all(not axis.AxisTravelRequestAbs for axis in env["arAxes"].values()))
+
+    def test_immediate_cost_takes_priority_over_list_order(self):
+        env = order_fixture((500, 200))
+        old = env["PFields_Old"]
+        old[1, 6] = "430"
+        old[2, 3], old[2, 6], old[2, 7] = "right", "570", "100"
+        old[2, 10], old[2, 11] = "4", "4"
+        env["PunchUsed"][4, 4] = True
+        select(env)
+        self.assertFalse(env["LoadError"])
+        self.assertEqual(env["Current_PunchIndex"], 2)
+        self.assertEqual(env["SelectBestImmediate"], 0)
+
+    def test_selection_reloads_physical_inventory(self):
+        env = order_fixture((390, 430))
+        select(env)
+        self.assertEqual(env["Current_PunchIndex"], 2)
+        env["PFields_Old"][1, 6] = "800"
+        env["DirectSelectPending"] = True
+        env["SelectPhase"] = 0
+        select(env)
+        self.assertEqual(env["Current_PunchIndex"], 1)
+
+    def test_scoring_uses_physical_hole_offsets(self):
+        env = order_fixture((390, 430))
+        env["PunchHoleOffset"][4, 3] = 50
+        select(env)
+        self.assertFalse(env["LoadError"])
+        self.assertEqual(env["Current_PunchIndex"], 1)
+
+    def test_commit_then_select_can_return_to_earlier_list_row(self):
+        env = select(order_fixture((390, 430)))
+        self.assertEqual(env["Current_PunchIndex"], 2)
+        plan(env)
+        self.assertFalse(env["LoadError"])
+        env["PunchUsed"][4, 2] = True
+        env["arAxes"]["ATC_W"].ActualPos = 180
+        state("PLD_L17_DONE", env)
+        self.assertEqual(env["PFields_Old"][11, 6], "430")
+        self.assertEqual(env["DirectPending"][1:3], [True, False])
+        self.assertTrue(env["DirectSelectPending"])
+        select(env)
+        self.assertFalse(env["LoadError"])
+        self.assertEqual(env["Current_PunchIndex"], 1)
+
+    def test_invalid_input_fails_without_selecting_an_alternative(self):
+        for column, value in ((6, "not-a-number"), (7, "-40"), (6, "2000")):
+            with self.subTest(column=column, value=value):
+                env = order_fixture((390, 430))
+                env["Retain_LoadPunchList"][1, column] = value
+                env["PFields"][10, column] = value
+                select(env)
+                self.assertTrue(env["ClearancePlanError"])
+                self.assertTrue(env["LoadError"])
+                self.assertTrue(all(not axis.AxisTravelRequestAbs for axis in env["arAxes"].values()))
+
+    def test_selected_preflight_gates_warehouse_and_initial_arm(self):
+        self.assertIn("IF NOT ClearancePlanReady THEN", SOURCE)
+        self.assertIn("IF LoadStartCmd AND (ClearancePlanReady OR", SOURCE)
+        self.assertIn("PLoad_SH_SubStates := PLoad_SH_SubState.PLD_PREP_INIT;", SOURCE)
 
 
 class ClearancePlanningTests(unittest.TestCase):
@@ -352,6 +565,7 @@ class ClearanceMotionTests(unittest.TestCase):
     def test_next_punch_initializes_a_fresh_plan(self):
         env = plan(fixture())
         env["LoadedPunchCount"] = 2
+        env["DirectPending"][2] = True
         load, atc, fields = (env[key] for key in ("Retain_LoadPunchList",
                                                   "Retain_ATCLoadPunchList", "PFields"))
         for column, value in ((2, "0"), (3, "second"), (6, "700"), (7, "100"),
@@ -360,7 +574,10 @@ class ClearanceMotionTests(unittest.TestCase):
         atc[2, 2], atc[2, 3] = "4", "2"
         fields[14, 3], fields[14, 6], fields[14, 7], fields[14, 8] = "second", "700", "100", "0"
         env["PunchUsed"][4, 1] = True
+        env["arAxes"]["ATC_W"].ActualPos = 180
         state("PLD_L17_DONE", env)
+        self.assertTrue(env["DirectSelectPending"])
+        select(env)
         self.assertEqual(env["Current_PunchIndex"], 2)
         fragment = "IF (Current_PunchIndex <> 0) AND" + SOURCE.split(
             "IF (Current_PunchIndex <> 0) AND", 1)[1].split(

@@ -81,6 +81,8 @@ VAR RETAIN
   ClearancePlanError       : BOOL := FALSE;
   ClearanceRestoring       : BOOL := FALSE;
   ClearanceRestoreDone     : BOOL := FALSE;
+  DirectSelectPending      : BOOL := FALSE;
+  DirectPending            : ARRAY[1..15] OF BOOL;
   ClearanceDirect          : BOOL := FALSE;
   ClearanceFinalZ          : LREAL := 0.0;
   ClearanceInsertZ         : LREAL := 0.0;
@@ -183,6 +185,54 @@ VAR
   ClearanceEdge            : LREAL;
   ClearanceNewLeft         : LREAL;
   ClearanceNewRight        : LREAL;
+  SelectValid              : BOOL;
+  SelectTextValid          : BOOL;
+  SelectPresent            : ARRAY[1..16] OF BOOL;
+  SelectZ                  : ARRAY[1..16] OF LREAL;
+  SelectWidth              : ARRAY[1..16] OF LREAL;
+  SelectTargetZ            : ARRAY[1..15] OF LREAL;
+  SelectTargetWidth        : ARRAY[1..15] OF LREAL;
+  SelectRow                : ARRAY[1..15] OF INT;
+  SelectDrawer             : ARRAY[1..15] OF INT;
+  SelectSlot               : ARRAY[1..15] OF INT;
+  SelectOldDrawer          : ARRAY[1..15] OF INT;
+  SelectOldSlot            : ARRAY[1..15] OF INT;
+  SelectOldName            : ARRAY[1..15] OF STRING(255);
+  SelectOldZText           : ARRAY[1..15] OF STRING(32);
+  SelectOldWidthText       : ARRAY[1..15] OF STRING(32);
+  SelectLoadName           : ARRAY[1..15] OF STRING(255);
+  SelectLoadZText          : ARRAY[1..15] OF STRING(32);
+  SelectLoadWidthText      : ARRAY[1..15] OF STRING(32);
+  SelectLoadRotation       : ARRAY[1..15] OF STRING(1);
+  SelectOldHole            : ARRAY[1..15] OF LREAL;
+  SelectTargetHole         : ARRAY[1..15] OF LREAL;
+  SelectZOffset            : LREAL;
+  SelectPhase              : INT := 0;
+  SelectCandidate          : INT;
+  SelectTarget             : INT;
+  SelectPass               : INT;
+  SelectSide               : INT;
+  SelectStep               : INT;
+  SelectBestRow            : INT;
+  SelectLeftCount          : INT;
+  SelectRightCount         : INT;
+  SelectCost               : INT;
+  SelectImmediate          : INT;
+  SelectLookahead          : INT;
+  SelectBestImmediate       : INT;
+  SelectBestLookahead       : INT;
+  SelectLeftBlocked        : BOOL;
+  SelectRightBlocked       : BOOL;
+  SelectLeftFeasible       : BOOL;
+  SelectRightFeasible      : BOOL;
+  SelectEvalValid          : BOOL;
+  SelectLeft               : LREAL;
+  SelectRight              : LREAL;
+  SelectEdge               : LREAL;
+  SelectBestEdge           : LREAL;
+  SelectOtherLeft          : LREAL;
+  SelectOtherRight         : LREAL;
+  SelectInsertOffset       : LREAL;
 END_VAR
 
 (* ------------------------------------------------------------ *)
@@ -218,6 +268,8 @@ IF Abort_Cycle THEN
   LastInitializedPunch := 0;
 
   LoadedPunchCount := 0;
+  DirectSelectPending := FALSE;
+  SelectPhase := 0;
 
   Local_Shuttle_State := 0;
   Local_WareHouse_State := 0;
@@ -352,6 +404,7 @@ IF risingStart THEN
   LoadDone := FALSE;
 
   LoadedPunchCount := 0;
+  DirectSelectPending := FALSE;
   LoadListValid := TRUE;
   EmptyLoadRowSeen := FALSE;
   FOR i := 1 TO 15 DO
@@ -383,10 +436,10 @@ IF risingStart THEN
   END_FOR;
 
   NextDirectPunchIndex := 0;
-  FOR i := 1 TO LoadedPunchCount DO
-    IF Retain_LoadPunchList[i,2] = '0' THEN
+  FOR i := 1 TO 15 DO
+    DirectPending[i] := (i <= LoadedPunchCount) AND (Retain_LoadPunchList[i,2] = '0');
+    IF DirectPending[i] THEN
       NextDirectPunchIndex := i;
-      EXIT;
     END_IF;
   END_FOR;
 
@@ -422,16 +475,11 @@ IF risingStart THEN
     PLoad_RotArm_SubStates := PLoad_RotArm_SubState.ROT_IDLE;
 
   ELSE
-    Current_PunchIndex := NextDirectPunchIndex;
-    Current_PunchLoaded := TRUE;
+    Current_PunchIndex := 0;
+    Current_PunchLoaded := FALSE;
     LoadDone := FALSE;
-
-    Local_WareHouse_State := WareHouse_States.L_PDrawer_pickup_start;
-    PLoad_WH_SubStates := PLoad_WH_SubState.PLD_L09_INIT;
-
-    Local_Shuttle_State := Shuttle_States.L_Shuttle_starts_PPick_up;
-    PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L10_INIT;
-
+    SelectPhase := 0;
+    DirectSelectPending := TRUE;
     Local_RotArm_State := RotationArm_States.L_RotArm_Init_And_Home;
     PLoad_RotArm_SubStates := PLoad_RotArm_SubState.ROT_L_INIT_CHECK_POSITION;
   END_IF;
@@ -453,6 +501,397 @@ ELSE
   END_IF;
 END_IF
 
+
+(* BEGIN DIRECT ORDER SELECTION
+   Cost is the number of neighbours shifted by the clearance planner.
+   One cost trial runs per scan; ties end with the lowest PFields row. *)
+IF DirectSelectPending THEN
+  arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs := FALSE;
+  IF SelectPhase = 0 THEN
+  SelectValid := TRUE;
+  NextDirectPunchIndex := 0;
+  SelectBestImmediate := 1000;
+  SelectBestLookahead := 1000;
+  FOR i := 1 TO 16 DO
+    SelectPresent[i] := FALSE;
+  END_FOR;
+
+  (* Check the numeric grammar before converting any scoring inputs. *)
+  FOR ClearanceN := 1 TO 30 DO
+    ClearanceFound := FALSE;
+    IF ClearanceN <= 15 THEN
+      ClearanceFound := PFields_Old[ClearanceN,3] <> '';
+    ELSE
+      ClearanceFound := DirectPending[ClearanceN - 15];
+    END_IF;
+    IF ClearanceFound THEN
+      FOR ClearanceColumn := 6 TO 7 DO
+        IF ClearanceN <= 15 THEN
+          ClearanceText := PFields_Old[ClearanceN,ClearanceColumn];
+        ELSE
+          ClearanceText := Retain_LoadPunchList[ClearanceN - 15,ClearanceColumn];
+        END_IF;
+        SelectTextValid := (LEN(ClearanceText) > 0) AND (LEN(ClearanceText) <= 32);
+        ClearanceDigits := 0;
+        ClearanceDots := 0;
+        ClearanceExponentSeen := FALSE;
+        ClearanceExponentDigits := 0;
+        ClearanceExponentValue := 0;
+        FOR ClearancePos := 1 TO LEN(ClearanceText) DO
+          ClearanceChar := MID(ClearanceText, 1, ClearancePos);
+          IF (ClearanceChar >= '0') AND (ClearanceChar <= '9') THEN
+            IF ClearanceExponentSeen THEN
+              ClearanceExponentDigits := ClearanceExponentDigits + 1;
+              IF ClearanceExponentValue <= 100 THEN
+                ClearanceExponentValue := ClearanceExponentValue * 10 + STRING_TO_INT(ClearanceChar);
+              END_IF;
+            ELSE
+              ClearanceDigits := ClearanceDigits + 1;
+            END_IF;
+          ELSIF (ClearanceChar = '.') AND (ClearanceDots = 0) AND NOT ClearanceExponentSeen THEN
+            ClearanceDots := 1;
+          ELSIF ((ClearanceChar = 'e') OR (ClearanceChar = 'E')) AND
+                (ClearanceDigits > 0) AND NOT ClearanceExponentSeen THEN
+            ClearanceExponentSeen := TRUE;
+          ELSIF (ClearanceChar = '+') OR (ClearanceChar = '-') THEN
+            IF ClearancePos > 1 THEN
+              ClearanceChar := MID(ClearanceText, 1, ClearancePos - 1);
+              IF (ClearanceChar <> 'e') AND (ClearanceChar <> 'E') THEN
+                SelectTextValid := FALSE;
+              END_IF;
+            END_IF;
+          ELSE
+            SelectTextValid := FALSE;
+          END_IF;
+        END_FOR;
+        IF (ClearanceDigits = 0) OR
+           (ClearanceExponentSeen AND (ClearanceExponentDigits = 0)) OR
+           (ClearanceExponentValue > 100) OR NOT SelectTextValid THEN
+          SelectValid := FALSE;
+        END_IF;
+      END_FOR;
+    END_IF;
+  END_FOR;
+
+  IF SelectValid THEN
+    ClearanceLower := REAL_TO_LREAL(Retain_ZParameters[9]);
+    ClearanceUpper := REAL_TO_LREAL(Retain_ZParameters[18]);
+    SelectZOffset := REAL_TO_LREAL(Retain_ZParameters[19]);
+    IF ClearanceLower >= ClearanceUpper THEN
+      SelectValid := FALSE;
+    END_IF;
+    FOR i := 1 TO 15 DO
+      SelectOldName[i] := PFields_Old[i,3];
+      IF PFields_Old[i,3] <> '' THEN
+        ClearanceDrawerTmp := STRING_TO_INT(PFields_Old[i,10]);
+        ClearanceSlotTmp := STRING_TO_INT(PFields_Old[i,11]);
+        IF (ClearanceDrawerTmp < 1) OR (ClearanceDrawerTmp > 16) OR
+           (ClearanceSlotTmp < 1) OR (ClearanceSlotTmp > 15) OR
+           (PFields_Old[i,10] <> INT_TO_STRING(ClearanceDrawerTmp)) OR
+           (PFields_Old[i,11] <> INT_TO_STRING(ClearanceSlotTmp)) THEN
+          SelectValid := FALSE;
+        ELSE
+          SelectPresent[i] := TRUE;
+          SelectOldDrawer[i] := ClearanceDrawerTmp;
+          SelectOldSlot[i] := ClearanceSlotTmp;
+          SelectOldZText[i] := PFields_Old[i,6];
+          SelectOldWidthText[i] := PFields_Old[i,7];
+          SelectOldHole[i] := REAL_TO_LREAL(PunchHoleOffset[ClearanceDrawerTmp,ClearanceSlotTmp]);
+          SelectZ[i] := STRING_TO_LREAL(PFields_Old[i,6]) + REAL_TO_LREAL(Retain_ZParameters[19])
+            + REAL_TO_LREAL(PunchHoleOffset[ClearanceDrawerTmp,ClearanceSlotTmp]);
+          SelectWidth[i] := STRING_TO_LREAL(PFields_Old[i,7]);
+          IF (SelectWidth[i] <= 0.0) OR NOT PunchUsed[ClearanceDrawerTmp,ClearanceSlotTmp] OR
+             (SelectZ[i] - SelectWidth[i] / 2.0 < ClearanceLower) OR
+             (SelectZ[i] + SelectWidth[i] / 2.0 > ClearanceUpper) THEN
+            SelectValid := FALSE;
+          END_IF;
+          FOR j := 1 TO i - 1 DO
+            IF SelectPresent[j] THEN
+              IF ((PFields_Old[j,10] = PFields_Old[i,10]) AND
+                  (PFields_Old[j,11] = PFields_Old[i,11])) OR
+                 ((SelectZ[i] - SelectWidth[i] / 2.0 < SelectZ[j] + SelectWidth[j] / 2.0) AND
+                  (SelectZ[i] + SelectWidth[i] / 2.0 > SelectZ[j] - SelectWidth[j] / 2.0)) THEN
+                SelectValid := FALSE;
+              END_IF;
+            END_IF;
+          END_FOR;
+        END_IF;
+      END_IF;
+      IF DirectPending[i] THEN
+        SelectRow[i] := STRING_TO_INT(Retain_LoadPunchList[i,12]);
+        SelectDrawer[i] := STRING_TO_INT(Retain_LoadPunchList[i,10]);
+        SelectSlot[i] := STRING_TO_INT(Retain_LoadPunchList[i,11]);
+        IF (SelectRow[i] < 1) OR (SelectRow[i] > 15) OR
+           (Retain_LoadPunchList[i,12] <> INT_TO_STRING(SelectRow[i])) OR
+           (SelectDrawer[i] < 1) OR (SelectDrawer[i] > 16) OR
+           (SelectSlot[i] < 1) OR (SelectSlot[i] > 15) OR
+           (Retain_LoadPunchList[i,10] <> INT_TO_STRING(SelectDrawer[i])) OR
+           (Retain_LoadPunchList[i,11] <> INT_TO_STRING(SelectSlot[i])) THEN
+          SelectValid := FALSE;
+        ELSE
+          SelectLoadName[i] := Retain_LoadPunchList[i,3];
+          SelectLoadZText[i] := Retain_LoadPunchList[i,6];
+          SelectLoadWidthText[i] := Retain_LoadPunchList[i,7];
+          SelectLoadRotation[i] := Retain_LoadPunchList[i,8];
+          SelectTargetHole[i] := REAL_TO_LREAL(PunchHoleOffset[SelectDrawer[i],SelectSlot[i]]);
+          IF (Retain_LoadPunchList[i,2] <> '0') OR
+             ((SelectDrawer[i] <> 4) AND (SelectDrawer[i] <> 8) AND
+              (SelectDrawer[i] <> 12) AND (SelectDrawer[i] <> 16)) OR
+             PunchUsed[SelectDrawer[i],SelectSlot[i]] OR
+             (PFields_Old[SelectRow[i],3] <> '') OR
+             (PFields[SelectRow[i],3] <> Retain_LoadPunchList[i,3]) OR
+             (PFields[SelectRow[i],6] <> Retain_LoadPunchList[i,6]) OR
+             (PFields[SelectRow[i],7] <> Retain_LoadPunchList[i,7]) OR
+             (Retain_ATCLoadPunchList[i,2] <> Retain_LoadPunchList[i,10]) OR
+             (Retain_ATCLoadPunchList[i,3] <> Retain_LoadPunchList[i,11]) THEN
+            SelectValid := FALSE;
+          END_IF;
+          SelectTargetZ[i] := STRING_TO_LREAL(Retain_LoadPunchList[i,6]) +
+            REAL_TO_LREAL(Retain_ZParameters[19]) +
+            REAL_TO_LREAL(PunchHoleOffset[SelectDrawer[i],SelectSlot[i]]);
+          SelectTargetWidth[i] := STRING_TO_LREAL(Retain_LoadPunchList[i,7]);
+          IF SelectTargetWidth[i] <= 0.0 THEN
+            SelectValid := FALSE;
+          END_IF;
+          FOR j := 1 TO i - 1 DO
+            IF DirectPending[j] AND
+               ((SelectRow[j] = SelectRow[i]) OR
+                ((SelectDrawer[j] = SelectDrawer[i]) AND (SelectSlot[j] = SelectSlot[i]))) THEN
+              SelectValid := FALSE;
+            END_IF;
+          END_FOR;
+        END_IF;
+      END_IF;
+    END_FOR;
+  END_IF;
+
+  SelectCandidate := 1;
+  SelectPass := 0;
+  SelectPhase := 1;
+  END_IF;
+
+  (* Inputs must remain unchanged across the multi-scan selection. *)
+  IF SelectValid THEN
+    IF (ClearanceLower <> REAL_TO_LREAL(Retain_ZParameters[9])) OR
+       (ClearanceUpper <> REAL_TO_LREAL(Retain_ZParameters[18])) OR
+       (SelectZOffset <> REAL_TO_LREAL(Retain_ZParameters[19])) THEN
+      SelectValid := FALSE;
+    END_IF;
+    FOR i := 1 TO 15 DO
+      IF PFields_Old[i,3] <> SelectOldName[i] THEN
+        SelectValid := FALSE;
+      END_IF;
+      IF SelectPresent[i] THEN
+        IF (PFields_Old[i,6] <> SelectOldZText[i]) OR
+           (PFields_Old[i,7] <> SelectOldWidthText[i]) OR
+           (PFields_Old[i,10] <> INT_TO_STRING(SelectOldDrawer[i])) OR
+           (PFields_Old[i,11] <> INT_TO_STRING(SelectOldSlot[i])) OR
+           NOT PunchUsed[SelectOldDrawer[i],SelectOldSlot[i]] OR
+           (REAL_TO_LREAL(PunchHoleOffset[SelectOldDrawer[i],SelectOldSlot[i]]) <> SelectOldHole[i]) THEN
+          SelectValid := FALSE;
+        END_IF;
+      END_IF;
+      IF DirectPending[i] THEN
+        IF (Retain_LoadPunchList[i,2] <> '0') OR
+           (Retain_LoadPunchList[i,3] <> SelectLoadName[i]) OR
+           (Retain_LoadPunchList[i,6] <> SelectLoadZText[i]) OR
+           (Retain_LoadPunchList[i,7] <> SelectLoadWidthText[i]) OR
+           (Retain_LoadPunchList[i,8] <> SelectLoadRotation[i]) OR
+           (Retain_LoadPunchList[i,10] <> INT_TO_STRING(SelectDrawer[i])) OR
+           (Retain_LoadPunchList[i,11] <> INT_TO_STRING(SelectSlot[i])) OR
+           (Retain_LoadPunchList[i,12] <> INT_TO_STRING(SelectRow[i])) OR
+           (Retain_ATCLoadPunchList[i,2] <> INT_TO_STRING(SelectDrawer[i])) OR
+           (Retain_ATCLoadPunchList[i,3] <> INT_TO_STRING(SelectSlot[i])) OR
+           (PFields[SelectRow[i],3] <> SelectLoadName[i]) OR
+           (PFields[SelectRow[i],6] <> SelectLoadZText[i]) OR
+           (PFields[SelectRow[i],7] <> SelectLoadWidthText[i]) OR
+           (PFields[SelectRow[i],8] <> SelectLoadRotation[i]) OR
+           PunchUsed[SelectDrawer[i],SelectSlot[i]] OR
+           (REAL_TO_LREAL(PunchHoleOffset[SelectDrawer[i],SelectSlot[i]]) <> SelectTargetHole[i]) THEN
+          SelectValid := FALSE;
+        END_IF;
+      END_IF;
+    END_FOR;
+  END_IF;
+
+  IF SelectValid AND (SelectCandidate <= LoadedPunchCount) THEN
+      IF DirectPending[SelectCandidate] THEN
+        IF SelectPass = 0 THEN
+        SelectImmediate := 1000;
+        SelectLookahead := 1000;
+        END_IF;
+        (* Pass zero scores the candidate; subsequent passes add it to the
+           restored inventory and score each other pending direct punch. *)
+          SelectTarget := 0;
+          SelectPresent[16] := FALSE;
+          IF SelectPass = 0 THEN
+            SelectTarget := SelectCandidate;
+          ELSIF (SelectPass <> SelectCandidate) AND DirectPending[SelectPass] THEN
+            SelectTarget := SelectPass;
+            SelectPresent[16] := TRUE;
+            SelectZ[16] := SelectTargetZ[SelectCandidate];
+            SelectWidth[16] := SelectTargetWidth[SelectCandidate];
+          END_IF;
+          IF SelectTarget <> 0 THEN
+            SelectLeft := SelectTargetZ[SelectTarget] - SelectTargetWidth[SelectTarget] / 2.0;
+            SelectRight := SelectTargetZ[SelectTarget] + SelectTargetWidth[SelectTarget] / 2.0;
+            SelectEvalValid := (SelectLeft >= ClearanceLower) AND (SelectRight <= ClearanceUpper) AND
+              (SelectTargetZ[SelectTarget] > ClearanceLower);
+            SelectLeftBlocked := FALSE;
+            SelectRightBlocked := FALSE;
+            FOR i := 1 TO 16 DO
+              IF SelectPresent[i] THEN
+                SelectOtherLeft := SelectZ[i] - SelectWidth[i] / 2.0;
+                SelectOtherRight := SelectZ[i] + SelectWidth[i] / 2.0;
+                IF (SelectOtherLeft < SelectRight) AND (SelectOtherRight > SelectLeft) THEN
+                  SelectEvalValid := FALSE;
+                END_IF;
+                IF (SelectOtherRight <= SelectLeft) AND (SelectOtherRight > SelectLeft - 5.0) THEN
+                  SelectLeftBlocked := TRUE;
+                END_IF;
+                IF (SelectOtherLeft >= SelectRight) AND (SelectOtherLeft < SelectRight + 5.0) THEN
+                  SelectRightBlocked := TRUE;
+                END_IF;
+              END_IF;
+            END_FOR;
+            SelectCost := 0;
+            SelectInsertOffset := 0.0;
+            IF SelectLeftBlocked AND SelectRightBlocked THEN
+              SelectLeftFeasible := TRUE;
+              SelectRightFeasible := TRUE;
+              SelectLeftCount := 0;
+              SelectRightCount := 0;
+              FOR SelectSide := 1 TO 2 DO
+                IF SelectSide = 1 THEN
+                  SelectEdge := SelectLeft;
+                ELSE
+                  SelectEdge := SelectRight;
+                END_IF;
+                FOR SelectStep := 1 TO 16 DO
+                  SelectBestRow := 0;
+                  IF SelectSide = 1 THEN
+                    SelectBestEdge := ClearanceLower - 1.0;
+                  ELSE
+                    SelectBestEdge := ClearanceUpper + 1.0;
+                  END_IF;
+                  FOR i := 1 TO 16 DO
+                    IF SelectPresent[i] THEN
+                      IF SelectSide = 1 THEN
+                        SelectOtherRight := SelectZ[i] + SelectWidth[i] / 2.0;
+                        IF (SelectOtherRight <= SelectEdge) AND (SelectOtherRight > SelectBestEdge) THEN
+                          SelectBestEdge := SelectOtherRight;
+                          SelectBestRow := i;
+                        END_IF;
+                      ELSE
+                        SelectOtherLeft := SelectZ[i] - SelectWidth[i] / 2.0;
+                        IF (SelectOtherLeft >= SelectEdge) AND (SelectOtherLeft < SelectBestEdge) THEN
+                          SelectBestEdge := SelectOtherLeft;
+                          SelectBestRow := i;
+                        END_IF;
+                      END_IF;
+                    END_IF;
+                  END_FOR;
+                  IF SelectBestRow = 0 THEN
+                    EXIT;
+                  END_IF;
+                  IF SelectSide = 1 THEN
+                    IF SelectBestEdge <= SelectEdge - 5.0 THEN
+                      EXIT;
+                    END_IF;
+                    SelectLeftCount := SelectLeftCount + 1;
+                    SelectEdge := SelectZ[SelectBestRow] - SelectWidth[SelectBestRow] / 2.0;
+                    IF SelectEdge - 5.0 < ClearanceLower THEN
+                      SelectLeftFeasible := FALSE;
+                    END_IF;
+                  ELSE
+                    IF SelectBestEdge >= SelectEdge + 5.0 THEN
+                      EXIT;
+                    END_IF;
+                    SelectRightCount := SelectRightCount + 1;
+                    SelectEdge := SelectZ[SelectBestRow] + SelectWidth[SelectBestRow] / 2.0;
+                    IF SelectEdge + 5.0 > ClearanceUpper THEN
+                      SelectRightFeasible := FALSE;
+                    END_IF;
+                  END_IF;
+                END_FOR;
+              END_FOR;
+              IF SelectLeftFeasible AND
+                 (NOT SelectRightFeasible OR (SelectLeftCount <= SelectRightCount)) THEN
+                SelectCost := SelectLeftCount;
+                SelectInsertOffset := -2.0;
+              ELSIF SelectRightFeasible THEN
+                SelectCost := SelectRightCount;
+                SelectInsertOffset := 2.0;
+              ELSE
+                SelectEvalValid := FALSE;
+              END_IF;
+            ELSIF SelectLeftBlocked THEN
+              SelectInsertOffset := 2.0;
+            ELSIF SelectRightBlocked THEN
+              SelectInsertOffset := -2.0;
+            END_IF;
+            IF (SelectLeft + SelectInsertOffset < ClearanceLower) OR
+               (SelectRight + SelectInsertOffset > ClearanceUpper) THEN
+              SelectEvalValid := FALSE;
+            END_IF;
+            IF NOT SelectEvalValid THEN
+              SelectCost := 1000;
+              IF SelectPass = 0 THEN
+                SelectValid := FALSE;
+              END_IF;
+            END_IF;
+            IF SelectPass = 0 THEN
+              SelectImmediate := SelectCost;
+            ELSIF SelectCost < SelectLookahead THEN
+              SelectLookahead := SelectCost;
+            END_IF;
+          END_IF;
+        IF SelectPass >= LoadedPunchCount THEN
+          IF (SelectImmediate < SelectBestImmediate) OR
+             ((SelectImmediate = SelectBestImmediate) AND (SelectLookahead < SelectBestLookahead)) THEN
+            NextDirectPunchIndex := SelectCandidate;
+            SelectBestImmediate := SelectImmediate;
+            SelectBestLookahead := SelectLookahead;
+          ELSIF (SelectImmediate = SelectBestImmediate) AND (SelectLookahead = SelectBestLookahead) THEN
+            IF NextDirectPunchIndex > 0 THEN
+              IF SelectRow[SelectCandidate] < SelectRow[NextDirectPunchIndex] THEN
+                NextDirectPunchIndex := SelectCandidate;
+              END_IF;
+            END_IF;
+          END_IF;
+          SelectCandidate := SelectCandidate + 1;
+          SelectPass := 0;
+        ELSE
+          SelectPass := SelectPass + 1;
+        END_IF;
+      ELSE
+        SelectCandidate := SelectCandidate + 1;
+        SelectPass := 0;
+      END_IF;
+  END_IF;
+  IF NOT SelectValid OR
+     ((SelectCandidate > LoadedPunchCount) AND (NextDirectPunchIndex = 0)) THEN
+    ClearanceErrorText := 'INVALID: direct order geometry or inventory';
+    ClearancePlanError := TRUE;
+    LoadError := TRUE;
+    RETURN;
+  END_IF;
+  IF SelectCandidate <= LoadedPunchCount THEN
+    lastStartCmd := LoadStartCmd;
+    RETURN;
+  END_IF;
+  DirectSelectPending := FALSE;
+  SelectPhase := 0;
+  Current_PunchIndex := NextDirectPunchIndex;
+  Current_PunchLoaded := TRUE;
+  LastInitializedPunch := 0;
+END_IF;
+(* END DIRECT ORDER SELECTION *)
 
 (* ------------------------------------------------------------ *)
 (* New punch initialization                                     *)
@@ -505,7 +944,8 @@ END_IF
 (* ============================================================ *)
 (* Rotation Arm Engine                                          *)
 (* ============================================================ *)
-IF LoadStartCmd THEN
+IF LoadStartCmd AND (ClearancePlanReady OR
+   (Local_RotArm_State <> RotationArm_States.L_RotArm_Init_And_Home)) THEN
 
   CASE Local_RotArm_State OF
 
@@ -3128,9 +3568,10 @@ IF LoadStartCmd THEN
               END_IF;
               TraceOpIndex := 0;
             END_IF;
+            DirectPending[Current_PunchIndex] := FALSE;
             NextDirectPunchIndex := 0;
             FOR i := 1 TO LoadedPunchCount DO
-              IF (i > Current_PunchIndex) AND (Retain_LoadPunchList[i,2] = '0') THEN
+              IF DirectPending[i] THEN
                 NextDirectPunchIndex := i;
                 EXIT;
               END_IF;
@@ -3159,43 +3600,22 @@ IF LoadStartCmd THEN
               END_IF;
 
             ELSE
-              Current_PunchIndex := NextDirectPunchIndex;
-              Current_PunchLoaded := TRUE;
-              LastInitializedPunch := 0;
-
-              WH_TargetDrawerIdx := 0;
-              WH_TargetRackID := 0;
-              WH_NeedRackBring := FALSE;
-              WH_NeedRackChange := FALSE;
-              WH_SameRack := FALSE;
-
-              WH_R_MoveRequested := FALSE;
-              WH_X_MoveRequested := FALSE;
-              WH_R_Done := FALSE;
-              WH_X_Done := FALSE;
-              WH_WaitRackInPos := FALSE;
-
-              WH_R_LoadRequested := FALSE;
-              WH_R_LoadDone := FALSE;
-              R_Not_Safety_Zone := FALSE;
-              Rack_Presence_Error := FALSE;
-
-              SH_DX_MoveRequested := FALSE;
-              SH_DX_Done := FALSE;
-              SH_DR_MoveRequested := FALSE;
-              SH_DR_Done := FALSE;
-              SH_Z_MoveRequested := FALSE;
-              SH_Z_Done := FALSE;
-
-              RotRequired := FALSE;
-              RotArm_RotationDone := FALSE;
-              RotArm_PunchReleased := FALSE;
-
-              Local_WareHouse_State := WareHouse_States.L_PDrawer_pickup_start;
-              PLoad_WH_SubStates := PLoad_WH_SubState.PLD_L09_INIT;
-
-              Local_Shuttle_State := Shuttle_States.L_Shuttle_starts_PPick_up;
-              PLoad_SH_SubStates := PLoad_SH_SubState.PLD_L10_INIT;
+              IF RotArm_ReadyForLoad AND
+                 (Local_RotArm_State = RotationArm_States.L_RotArm_Ready_For_Load) AND
+                 (ABS(arAxes[EN_Axes.ATC_W].ActualPos - 180.0) <= WH_Eps) AND
+                 NOT arAxes[EN_Axes.ATC_W].AxisTravelRequestAbs AND
+                 Fmsc_PLC_IO.Rotation_Arm_Locked_CH2 AND Fmsc_PLC_IO.Rotation_Arm_Locked_CH3 THEN
+                SelectPhase := 0;
+                DirectSelectPending := TRUE;
+                Current_PunchIndex := 0;
+                Current_PunchLoaded := FALSE;
+                LastInitializedPunch := 0;
+                ClearancePlanReady := FALSE;
+                Local_WareHouse_State := 0;
+                Local_Shuttle_State := 0;
+                PLoad_WH_SubStates := PLoad_WH_SubState.PLD_IDLE;
+                PLoad_SH_SubStates := PLoad_SH_SubState.SH_IDLE;
+              END_IF;
             END_IF;
           END_IF;
 
