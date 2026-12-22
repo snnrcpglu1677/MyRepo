@@ -1,0 +1,175 @@
+ZİNCİRLEME PUNCH VE DIE TEST RAPORU
+====================================
+
+SONUÇ
+-----
+Boş abkanttan başlayan 6 ardışık program denendi. İlk 5 programın
+planı, worker hareketlerinin başarıyla tamamlandığı modellenerek
+sonraki programa aktarıldı. 6. programda Punch Relocate planı
+engellendi; bu nedenle zincir o noktada durduruldu.
+
+Önemli: 6. programda engellenen şey program verisi değil, geçici
+yerleştirme planıdır. Bu sonuç, başka bir hareket sırasının da mutlaka
+imkânsız olduğunu göstermez.
+
+KATALOG VE TEST KABULLERİ
+-------------------------
+Punch:
+  Direct — çekmece 4, slot 1–4: 40 mm, horn 0.
+  Direct — çekmece 4, slot 5–6: 100 mm, horn 0.
+  Direct — çekmece 4, slot 7:   100 mm, horn 1.
+  Direct — çekmece 4, slot 8:   100 mm, horn 2.
+  Drag   — çekmece 1, slot 4:   200 mm, horn 0.
+  Drag   — çekmece 2, slot 3–4: 200 mm, horn 0.
+
+Die:
+  Çekmece 1, slot 1–2: 40 mm.
+  Çekmece 2, slot 1–2: 100 mm.
+  Çekmece 3, slot 2–3: 200 mm.
+
+Belirtilmeyen 40 ve 200 mm Punch horn değerleri 0 kabul edildi.
+Hedef programlar aynı grupta benzersiz Z değerleriyle ve parçalar
+birbirine taşmayacak şekilde oluşturuldu. İlk programda abkant boştur.
+Katalogda aynı özellikte olan parçalar arasındaki çekmece/slot eşleşmesi
+simülasyonda PunchChanger ve DieChanger tarafından seçildi.
+
+StateMachine için Current_Rack_Type=1 kullanıldı: önce Punch işleri,
+sonra Die işleri. Bu seçim nedeniyle bir Punch yüklemesi, Die unload
+işleminden önce gerçekleşebilir. Her gruptaki hareket sırası aşağıda
+seçilen plana göre verilmiştir. Sayısal Z değerleri mm cinsindendir.
+Test için Z sınırları 0–1000 mm, Z ve Punch delik ofsetleri 0, çekmece
+pozisyonları varsayımsal olarak Z=-100 mm alındı; bunlar makine ayarı değildir.
+
+Program adları: P = 40 veya 100 mm Direct Punch;
+P200 = 200 mm Drag Punch; D40/D100/D200 = ilgili genişlikte Die.
+Punch yönünde 0° ve 180° kullanıldı.
+
+PROGRAM 1 — BOŞ ABKANTI DOLDUR
+-------------------------------
+Başlangıç: Punch ve Die yok.
+
+Punch hareketleri:
+  1. P200, çekmece 1/slot 4'ten Drag ile Z=600'e yüklenir.
+  2. P 40, horn 0, çekmece 4/slot 1'den Direct ile Z=250'ye yüklenir.
+  3. P 100, horn 1, çekmece 4/slot 7'den Direct ile Z=350'ye yüklenir.
+
+Die hareketleri:
+  4. D40, çekmece 1/slot 1'den Z=250'ye yüklenir.
+  5. D100, çekmece 2/slot 1'den Z=350'ye yüklenir.
+  6. D200, çekmece 3/slot 2'den Z=600'e yüklenir.
+
+Son durumda tüm Punch'lar 0° yönündedir. Bu kayıtlar program 2'nin
+başlangıç envanteri olarak kullanıldı.
+
+PROGRAM 2 — HORN 2 PUNCH VE BİR DIE EKLE
+-----------------------------------------
+Başlangıç: program 1'in son durumu.
+
+Punch hareketleri:
+  1. P 100, horn 1 geçici yer açmak için Z=350'den Z=345'e kaydırılır.
+  2. P 100, horn 2, çekmece 4/slot 8'den Direct ile Z=448'e eklenir;
+     Z ekseniyle nihai Z=450'ye alınır.
+  3. Horn 1 Punch, Z=350'ye geri kaydırılır.
+
+Die hareketi:
+  4. D40, çekmece 1/slot 2'den Z=430'a yüklenir.
+
+Diğer Punch ve Die'lar korunur. Bu son envanter program 3'e aktarıldı.
+
+PROGRAM 3 — HORN 1 PUNCH'I DÖNDÜR
+----------------------------------
+Başlangıç: program 2'nin son durumu.
+
+Punch hareketi:
+  1. P 100, horn 1, çekmece 4/slot 7'deki parça 0°'den 180°'ye
+     döndürülür; Direct yerleştirme planında Z=348'e eklenir ve
+     Z=350'ye alınır.
+
+Diğer parçaların konum ve yönleri değişmez; Die işlemi yoktur.
+Son envanter program 4'e aktarıldı.
+
+PROGRAM 4 — HORN 2 YERİNE HORN 0
+---------------------------------
+Başlangıç: program 3'ün son durumu.
+
+Punch hareketleri:
+  1. P 100, horn 2, çekmece 4/slot 8: Z=450'den Direct sökülür.
+  2. P 100, horn 1: yer açmak için Z=350'den Z=345'e kaydırılır.
+  3. P 100, horn 0, çekmece 4/slot 5'ten Direct ile Z=448'e eklenir;
+     Z ekseniyle nihai Z=450'ye alınır.
+  4. Horn 1 Punch Z=350'ye geri kaydırılır.
+
+Die hareketi:
+  5. D40, çekmece 1/slot 2: Z=430'dan sökülür.
+
+Horn 1 Punch 180° yönünde korunur. Son envanter program 5'e aktarıldı.
+
+PROGRAM 5 — İKİNCİ 200 MM PUNCH VE DIE
+---------------------------------------
+Başlangıç: program 4'ün son durumu.
+
+Punch Relocate planı:
+  1. P 40, slot 1 geçici Z=720 konumuna taşınmak için Z=722'ye eklenir.
+  2. P 100, horn 1, slot 7 geçici Z=790 için Z=792'ye eklenir.
+  3. P 100, horn 0, slot 5 geçici Z=890 için Z=892'ye eklenir.
+  4. P200, çekmece 1/slot 4 geçici olarak Drag ile sökülür.
+  5. P200, çekmece 2/slot 4 Drag ile Z=600'e yüklenir.
+  6. Geçici sökülen P200, çekmece 1/slot 4 Drag ile Z=120'ye yüklenir.
+  7. P 40, slot 1 Direct ile Z=250'ye yerleştirilir.
+  8. P 100, horn 1, slot 7 Direct ile Z=350'ye yerleştirilir.
+  9. Horn 1 Punch yer açmak için Z=345'e kaydırılır.
+ 10. P 100, horn 0, slot 5 Direct ile Z=448'e eklenir; Z=450'ye alınır.
+ 11. Horn 1 Punch Z=350'ye geri kaydırılır.
+
+Die hareketleri:
+ 12. D200, çekmece 3/slot 2, Z=600'den alınır ve Z=120'ye yerleştirilir.
+ 13. D200, çekmece 3/slot 3'ten Z=600'e yüklenir.
+
+Son Punch envanteri:
+  Z=120 P200, çekmece 1/slot 4; Z=250 P40, çekmece 4/slot 1;
+  Z=350 P100 horn 1, çekmece 4/slot 7, yön 180°;
+  Z=450 P100 horn 0, çekmece 4/slot 5;
+  Z=600 P200, çekmece 2/slot 4. Diğer Punch yönleri 0°.
+
+Son Die envanteri:
+  Z=120 D200, çekmece 3/slot 2; Z=250 D40, çekmece 1/slot 1;
+  Z=350 D100, çekmece 2/slot 1; Z=600 D200, çekmece 3/slot 3.
+
+PROGRAM 6 — ÜÇÜNCÜ 200 MM PUNCH DENEMESİ
+-----------------------------------------
+Başlangıç: program 5'in son durumu.
+
+İstenen Punch'lar: Z=120 ve Z=600 ve Z=820'de birer 200 mm;
+Z=250'de 40 mm; Z=350'de 100 mm horn 1. Die programı değişmez.
+Hedefler birbirleriyle çakışmaz.
+
+  1. P 100 horn 0, çekmece 4/slot 5, Z=450'den Direct sökülür.
+  2. Ardından Relocate planı hazırlanır; üçüncü P200 için çekmece 2,
+     slot 3 eşleştirilmiştir.
+  3. Planlayıcı geçici yer ayırırken geçici alanı Z=920 sonrasından
+     başlatır. Bir 40 mm Punch için Z=920–960 alanı kullanıldıktan sonra
+     100 mm Punch için başlangıç Z=960 olur; bu parça Z=1060'a taşacağı
+     için testteki Z=1000 üst sınırı aşılır. Plan VValid=FALSE ile durur.
+
+Relocate planı reddedildiğinden 2. adımdan sonraki hareketler yürütülmüş
+sayılmadı; 7. programa geçilmedi. Modeldeki durma anında 1. adımın
+başarıyla tamamlandığı varsayılmıştır: horn 0 Direct Punch sökülmüştür,
+diğer Punch'lar program 5'teki konumlarındadır ve Die grubu henüz
+işlenmediğinden program 5'teki durumundadır.
+
+SINIRLAR VE TEKRARLAMA
+----------------------
+Bu, seçilmiş 6 programlık örnektir; tüm kombinasyonlar test edilmedi.
+Changer, StateMachine ve ilgili yer açma/Relocate/Die keep planner
+kaynak parçaları Python test düzeneklerinde yürütüldü. Worker Done
+sinyalleri, fiziksel sökme-yükleme, bazı envanter yazımları ve hareket
+tamamlanmaları başarı varsayımıyla modellendi. Bütün eksen state'leri,
+zamanlayıcılar ve sensörler gerçek PLC taraması olarak çalıştırılmadı.
+
+Kaynakta geliştirme taslağı uyarıları bulunmaktadır. Bu sonuçlar
+CODESYS derlemesi, PLC/HIL veya gözetimli makine emniyeti doğrulaması
+yerine geçmez; makinede kullanım onayı değildir.
+
+Tekrar çalıştırma:
+  python tests/run_catalog_chain.py
+  python -m unittest discover -s tests -p 'test_catalog_chain.py' -v
