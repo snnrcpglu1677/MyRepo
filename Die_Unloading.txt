@@ -4,6 +4,7 @@ VAR_INPUT
   Reset               : BOOL;
   Abort_Cycle         : BOOL;
   Automatic_Page      : BOOL;
+  Die_Searching_Ok : BOOL;
 END_VAR
 
 VAR_IN_OUT
@@ -16,6 +17,7 @@ VAR_OUTPUT
   UnloadBusy     : BOOL;
   UnloadError    : BOOL;
   UnloadDone     : BOOL;
+  Die_Searching_Reqeust : BOOL := FALSE;
 END_VAR
 
 VAR RETAIN
@@ -61,6 +63,7 @@ VAR RETAIN
 END_VAR
 
 VAR
+  Pin1_On_Timer : TON;
   risingStart        : BOOL;
   i                  : INT;
   tmpInt             : INT;
@@ -79,6 +82,15 @@ END_VAR
 (* Combined enable: must be on Auto page AND General_Start TRUE *)
 (* ------------------------------------------------------------ *)
 AutoRunEnable := (General_Start AND Automatic_Page);
+(* Pin1 timeout / tool-search request integration; validate before machine use. *)
+IF (Abort_Cycle OR General_Stop OR Reset OR UnloadError OR NOT initiated OR NOT (AutoRunEnable OR PLC_PRG.HMI.Drawer_Demand_Enable)) OR NOT (
+    (DUnload_SH_SubStates = DUnload_SH_SubState.DUNL_U26_WAIT_PIN1_OUTSIDE)) THEN
+  Pin1_On_Timer.IN := FALSE;
+END_IF;
+Pin1_On_Timer(PT := TO_TIME(3000));
+IF Abort_Cycle OR General_Stop OR Reset OR UnloadError OR NOT initiated THEN
+  Die_Searching_Reqeust := FALSE;
+END_IF;
 ClampOff_Timer(PT:=TO_TIME(TO_INT(Retain_GeneralParameters[4]*1000)));
 ClampOn_Timer(PT:=TO_TIME(TO_INT(Retain_GeneralParameters[3]*1000)));
 
@@ -946,7 +958,15 @@ IF UnloadStartCmd THEN
           DUnload_SH_SubStates := DUnload_SH_SubState.DUNL_U26_WAIT_PIN1_OUTSIDE;
 
         DUnload_SH_SubState.DUNL_U26_WAIT_PIN1_OUTSIDE:
-          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+          Pin1_On_Timer.IN := NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside;
+          IF Pin1_On_Timer.Q AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+            Die_Searching_Reqeust := TRUE;
+          END_IF;
+          IF Die_Searching_Reqeust AND Die_Searching_Ok AND Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+            Die_Searching_Reqeust := FALSE;
+          END_IF;
+          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND NOT Pin1_On_Timer.Q AND NOT Die_Searching_Reqeust AND NOT Reset AND NOT General_Stop AND NOT UnloadError THEN
+            Pin1_On_Timer.IN := FALSE;
             Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
             DUnload_SH_SubStates := DUnload_SH_SubState.DUNL_U26_PIN2_OUTSIDE_CMD;
           END_IF;

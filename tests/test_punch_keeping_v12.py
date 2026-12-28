@@ -85,6 +85,9 @@ def runtime(positions):
         "pDrawerParam7": [0] + [70] * 16,
         "pDrawerParam8": [0] + [80] * 16,
         "ClampOff_Timer": SimpleNamespace(IN_=False, Q=False),
+        "Pin1_On_Timer": SimpleNamespace(IN=False, Q=False),
+        "Punch_Searching_Reqeust": False, "Punch_Searching_Ok": False,
+        "Reset": False, "General_Stop": False,
         "Fmsc_PLC_IO": SimpleNamespace(
             Press_Upper_ClampOn=True, Press_Lower_ClampOn=True,
             Press_Upper_Clamp_Ok=True, Press_Lower_Clamp_Ok=True,

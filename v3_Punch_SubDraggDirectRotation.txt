@@ -4,12 +4,15 @@ FUNCTION_BLOCK Punch_SubDraggDirectRotation
 VAR_INPUT
   CMD : BOOL;
   Stop : BOOL;
+  Punch_Searching_Ok : BOOL;
 END_VAR
 VAR_OUTPUT
   Done : BOOL;
   Error : BOOL;
+  Punch_Searching_Reqeust : BOOL := FALSE;
 END_VAR
 VAR
+  Pin1_On_Timer : TON;
   Active : BOOL := FALSE;
   LastCMD : BOOL := FALSE;
   StartEdge : BOOL;
@@ -46,6 +49,15 @@ END_VAR
 
 StartEdge := CMD AND NOT LastCMD;
 LastCMD := CMD;
+(* Pin1 timeout / tool-search request integration; validate before machine use. *)
+IF (Stop OR NOT Active) OR NOT (
+    (SH_State = PunchRelocate_SH_SubDr_Rotation.SH_D_WAIT_PIN1_OUTSIDE) OR
+    (SH_State = PunchRelocate_SH_SubDr_Rotation.SH_D_ARM_WAIT_PIN1_OUTSIDE) OR
+    (SH_State = PunchRelocate_SH_SubDr_Rotation.SH_X_WAIT_PIN1_OUTSIDE) OR
+    (SH_State = PunchRelocate_SH_SubDr_Rotation.SH_X_ARM_WAIT_PIN1_OUTSIDE)) THEN
+  Pin1_On_Timer.IN := FALSE;
+END_IF;
+Pin1_On_Timer(PT := TO_TIME(3000));
 ClampOff_Timer(IN := Active AND ((SH_State = PunchRelocate_SH_SubDr_Rotation.SH_D_WAIT_CLAMPS_OFF) OR
                                  (SH_State = PunchRelocate_SH_SubDr_Rotation.SH_D_WAIT_CLAMPS_OFF2) OR
                                  (SH_State = PunchRelocate_SH_SubDr_Rotation.SH_X_WAIT_CLAMPS_OFF) OR
@@ -58,6 +70,7 @@ ClampOn_Timer(IN := Active AND ((SH_State = PunchRelocate_SH_SubDr_Rotation.SH_D
               PT := TO_TIME(TO_INT(Retain_GeneralParameters[3] * 1000)));
 
 IF Stop THEN
+  Punch_Searching_Reqeust := FALSE;
   arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_X].AxisTravelRequestAbs := FALSE;
   arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
@@ -365,7 +378,15 @@ IF Active AND NOT Error THEN
       Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := TRUE;
       SH_State := PunchRelocate_SH_SubDr_Rotation.SH_D_WAIT_PIN1_OUTSIDE;
     PunchRelocate_SH_SubDr_Rotation.SH_D_WAIT_PIN1_OUTSIDE:
-      IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+      Pin1_On_Timer.IN := NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside;
+      IF Pin1_On_Timer.Q AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+        Punch_Searching_Reqeust := TRUE;
+      END_IF;
+      IF Punch_Searching_Reqeust AND Punch_Searching_Ok AND Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+        Punch_Searching_Reqeust := FALSE;
+      END_IF;
+      IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND NOT Pin1_On_Timer.Q AND NOT Punch_Searching_Reqeust THEN
+        Pin1_On_Timer.IN := FALSE;
         Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
         SH_State := PunchRelocate_SH_SubDr_Rotation.SH_D_CLAMPS_OFF_CMD;
       END_IF;
@@ -499,7 +520,15 @@ IF Active AND NOT Error THEN
       Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := TRUE;
       SH_State := PunchRelocate_SH_SubDr_Rotation.SH_D_ARM_WAIT_PIN1_OUTSIDE;
     PunchRelocate_SH_SubDr_Rotation.SH_D_ARM_WAIT_PIN1_OUTSIDE:
-      IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+      Pin1_On_Timer.IN := NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside;
+      IF Pin1_On_Timer.Q AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+        Punch_Searching_Reqeust := TRUE;
+      END_IF;
+      IF Punch_Searching_Reqeust AND Punch_Searching_Ok AND Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+        Punch_Searching_Reqeust := FALSE;
+      END_IF;
+      IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND NOT Pin1_On_Timer.Q AND NOT Punch_Searching_Reqeust THEN
+        Pin1_On_Timer.IN := FALSE;
         Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
         Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := FALSE;
         Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := TRUE;
@@ -619,7 +648,15 @@ IF Active AND NOT Error THEN
       Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := TRUE;
       SH_State := PunchRelocate_SH_SubDr_Rotation.SH_X_WAIT_PIN1_OUTSIDE;
     PunchRelocate_SH_SubDr_Rotation.SH_X_WAIT_PIN1_OUTSIDE:
-      IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+      Pin1_On_Timer.IN := NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside;
+      IF Pin1_On_Timer.Q AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+        Punch_Searching_Reqeust := TRUE;
+      END_IF;
+      IF Punch_Searching_Reqeust AND Punch_Searching_Ok AND Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+        Punch_Searching_Reqeust := FALSE;
+      END_IF;
+      IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND NOT Pin1_On_Timer.Q AND NOT Punch_Searching_Reqeust THEN
+        Pin1_On_Timer.IN := FALSE;
         Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
         SH_State := PunchRelocate_SH_SubDr_Rotation.SH_X_CLAMPS_OFF_CMD;
       END_IF;
@@ -791,7 +828,15 @@ IF Active AND NOT Error THEN
       Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := TRUE;
       SH_State := PunchRelocate_SH_SubDr_Rotation.SH_X_ARM_WAIT_PIN1_OUTSIDE;
     PunchRelocate_SH_SubDr_Rotation.SH_X_ARM_WAIT_PIN1_OUTSIDE:
-      IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+      Pin1_On_Timer.IN := NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside;
+      IF Pin1_On_Timer.Q AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+        Punch_Searching_Reqeust := TRUE;
+      END_IF;
+      IF Punch_Searching_Reqeust AND Punch_Searching_Ok AND Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+        Punch_Searching_Reqeust := FALSE;
+      END_IF;
+      IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND NOT Pin1_On_Timer.Q AND NOT Punch_Searching_Reqeust THEN
+        Pin1_On_Timer.IN := FALSE;
         Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
         Fmsc_PLC_IO.Rotation_Arm_Punch_Lock_Valve := FALSE;
         Fmsc_PLC_IO.Rotation_Arm_Punch_Unlock_Valve := TRUE;
@@ -978,6 +1023,7 @@ IF Active AND NOT Error THEN
 END_IF;
 
 IF Error AND Active THEN
+  Punch_Searching_Reqeust := FALSE;
   Active := FALSE;
   Done := FALSE;
   arAxes[EN_Axes.ATC_R].AxisTravelRequestAbs := FALSE;

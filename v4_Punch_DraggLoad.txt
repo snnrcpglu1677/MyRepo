@@ -5,6 +5,7 @@ VAR_INPUT
   Reset             : BOOL;   (* SOFT reset: state/substate resetlemez, sadece requestleri keser *)
   Abort_Cycle       : BOOL;   (* HARD abort: tüm FB içi state/substate/flagleri resetler *)
   Automatic_Page    : BOOL;   (* TRUE: otomatik sayfa aktif, FALSE: otomatik dışı -> pause zorunlu *)
+  Punch_Searching_Ok : BOOL;
 END_VAR
 
 VAR_IN_OUT
@@ -17,6 +18,7 @@ VAR_OUTPUT
   LoadBusy          : BOOL;   (* FB aktif çalışıyor *)
   LoadError         : BOOL;   (* hata flag *)
   LoadDone          : BOOL;   (* tüm dragg load bitti *)
+  Punch_Searching_Reqeust : BOOL := FALSE;
 END_VAR
 
 VAR RETAIN
@@ -88,6 +90,7 @@ VAR RETAIN
 END_VAR
 
 VAR
+  Pin1_On_Timer : TON;
   risingStart              : BOOL;
   AutoRunEnable            : BOOL;
   i                        : INT;
@@ -118,6 +121,16 @@ END_VAR
 (* Combined enable: must be on Auto page AND General_Start TRUE *)
 (* ------------------------------------------------------------ *)
 AutoRunEnable := (General_Start AND Automatic_Page);
+(* Pin1 timeout / tool-search request integration; validate before machine use. *)
+IF (Abort_Cycle OR General_Stop OR Reset OR LoadError OR NOT initiated OR NOT (AutoRunEnable OR PLC_PRG.HMI.Drawer_Demand_Enable)) OR NOT (
+    (PDraggLoad_SH_SubStates = PDraggLoad_SH_SubState.PDLD_L10_WAIT_PIN1_OUTSIDE) OR
+    (PDraggLoad_SH_SubStates = PDraggLoad_SH_SubState.PDLD_L15_WAIT_PIN1_OUTSIDE)) THEN
+  Pin1_On_Timer.IN := FALSE;
+END_IF;
+Pin1_On_Timer(PT := TO_TIME(3000));
+IF Abort_Cycle OR General_Stop OR Reset OR LoadError OR NOT initiated THEN
+  Punch_Searching_Reqeust := FALSE;
+END_IF;
 ClampOff_Timer(PT := TO_TIME(TO_INT(Retain_GeneralParameters[4] * 1000)));
 ClampOn_Timer(PT := TO_TIME(TO_INT(Retain_GeneralParameters[3] * 1000)));
 
@@ -1404,7 +1417,15 @@ IF LoadStartCmd THEN
           PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L10_WAIT_PIN1_OUTSIDE;
 
         PDraggLoad_SH_SubState.PDLD_L10_WAIT_PIN1_OUTSIDE:
-          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+          Pin1_On_Timer.IN := NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside;
+          IF Pin1_On_Timer.Q AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+            Punch_Searching_Reqeust := TRUE;
+          END_IF;
+          IF Punch_Searching_Reqeust AND Punch_Searching_Ok AND Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+            Punch_Searching_Reqeust := FALSE;
+          END_IF;
+          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND NOT Pin1_On_Timer.Q AND NOT Punch_Searching_Reqeust AND NOT Reset AND NOT General_Stop AND NOT LoadError THEN
+            Pin1_On_Timer.IN := FALSE;
             Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
             PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L10_PIN2_OUTSIDE_CMD;
           END_IF;
@@ -1732,7 +1753,15 @@ IF LoadStartCmd THEN
           PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L15_WAIT_PIN1_OUTSIDE;
 
         PDraggLoad_SH_SubState.PDLD_L15_WAIT_PIN1_OUTSIDE:
-          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+          Pin1_On_Timer.IN := NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside;
+          IF Pin1_On_Timer.Q AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+            Punch_Searching_Reqeust := TRUE;
+          END_IF;
+          IF Punch_Searching_Reqeust AND Punch_Searching_Ok AND Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+            Punch_Searching_Reqeust := FALSE;
+          END_IF;
+          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND NOT Pin1_On_Timer.Q AND NOT Punch_Searching_Reqeust AND NOT Reset AND NOT General_Stop AND NOT LoadError THEN
+            Pin1_On_Timer.IN := FALSE;
             Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
             PDraggLoad_SH_SubStates := PDraggLoad_SH_SubState.PDLD_L15_WAIT_ROTARM_RELEASED;
           END_IF;

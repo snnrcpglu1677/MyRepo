@@ -6,6 +6,7 @@ VAR_INPUT
   Reset             : BOOL;
   Abort_Cycle       : BOOL;
   Automatic_Page    : BOOL;
+  Die_Searching_Ok : BOOL;
 END_VAR
 
 VAR_IN_OUT
@@ -18,6 +19,7 @@ VAR_OUTPUT
   KeepBusy          : BOOL;
   KeepError         : BOOL;
   KeepDone          : BOOL;
+  Die_Searching_Reqeust : BOOL := FALSE;
 END_VAR
 
 VAR RETAIN
@@ -91,6 +93,7 @@ VAR RETAIN
 END_VAR
 
 VAR
+  Pin1_On_Timer : TON;
   risingStart              : BOOL;
   AutoRunEnable            : BOOL;
   WH_Eps                   : REAL := 0.01;
@@ -254,6 +257,15 @@ END_VAR
 (* Derived control                                              *)
 (* ------------------------------------------------------------ *)
 AutoRunEnable := Automatic_Page AND General_Start AND (NOT General_Stop);
+(* Pin1 timeout / tool-search request integration; validate before machine use. *)
+IF (Abort_Cycle OR General_Stop OR Reset OR KeepError OR NOT initiated OR NOT AutoRunEnable) OR NOT (
+    (DKeep_SH_SubStates = DKeep_SH_SubState.DKSH_PICK_WAIT_PIN1_OUT)) THEN
+  Pin1_On_Timer.IN := FALSE;
+END_IF;
+Pin1_On_Timer(PT := TO_TIME(3000));
+IF Abort_Cycle OR General_Stop OR Reset OR KeepError OR NOT initiated OR StartupPending THEN
+  Die_Searching_Reqeust := FALSE;
+END_IF;
 risingStart := KeepStartCmd AND NOT lastStartCmd;
 ZOffset := REAL_TO_LREAL(Retain_ZParameters[19]);
 ClampOff_Timer(PT := TO_TIME(TO_INT(Retain_GeneralParameters[4] * 1000)));
@@ -1688,7 +1700,15 @@ IF initiated THEN
           DKeep_SH_SubStates := DKeep_SH_SubState.DKSH_PICK_WAIT_PIN1_OUT;
 
         DKeep_SH_SubState.DKSH_PICK_WAIT_PIN1_OUT:
-          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+          Pin1_On_Timer.IN := NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside;
+          IF Pin1_On_Timer.Q AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+            Die_Searching_Reqeust := TRUE;
+          END_IF;
+          IF Die_Searching_Reqeust AND Die_Searching_Ok AND Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
+            Die_Searching_Reqeust := FALSE;
+          END_IF;
+          IF Fmsc_PLC_IO.Shuttle_Pin1_Outside AND NOT Pin1_On_Timer.Q AND NOT Die_Searching_Reqeust AND NOT Reset AND NOT General_Stop AND NOT KeepError THEN
+            Pin1_On_Timer.IN := FALSE;
             Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
             DKeep_SH_SubStates := DKeep_SH_SubState.DKSH_PICK_CLAMP_OFF_CMD;
           END_IF;
