@@ -14,7 +14,7 @@ VAR_OUTPUT
 END_VAR
 
 VAR
-  State           : Tool_Searching_SubStates := Tool_Searching_SubStates.TS_IDLE;
+  State           : Tool_Searcing_SubStates := Tool_Searcing_SubStates.TS_IDLE;
   Punch_Trig      : R_TRIG;
   Die_Trig        : R_TRIG;
   Pin1_Out_Timer  : TON;
@@ -38,7 +38,7 @@ Die_Trig(CLK := Die_Searching);
 Done := FALSE;
 
 IF Abbort THEN
-  IF State <> Tool_Searching_SubStates.TS_IDLE THEN
+  IF State <> Tool_Searcing_SubStates.TS_IDLE THEN
     arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
     arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
     arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
@@ -46,211 +46,211 @@ IF Abbort THEN
     Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
     Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
   END_IF;
-  State := Tool_Searching_SubStates.TS_IDLE;
+  State := Tool_Searcing_SubStates.TS_IDLE;
 END_IF;
 
-Pin1_Out_Timer(IN := (State = Tool_Searching_SubStates.TS_PIN1_OUTSIDE_WAIT)
+Pin1_Out_Timer(IN := (State = Tool_Searcing_SubStates.TS_PIN1_OUTSIDE_WAIT)
                      AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside,
                PT := T#3S);
 
 CASE State OF
 
-  Tool_Searching_SubStates.TS_IDLE:
+  Tool_Searcing_SubStates.TS_IDLE:
     IF NOT Abbort AND (Punch_Trig.Q OR Die_Trig.Q) THEN
       IsPunch := Punch_Trig.Q;
-      State := Tool_Searching_SubStates.TS_INIT;
+      State := Tool_Searcing_SubStates.TS_INIT;
     END_IF;
 
-  Tool_Searching_SubStates.TS_INIT:
+  Tool_Searcing_SubStates.TS_INIT:
     Z_Start := arAxes[EN_Axes.ATC_Z].ActualPos;
     DX_Pick := arAxes[EN_Axes.ATC_DX].ActualPos;
     DR_Pick := arAxes[EN_Axes.ATC_DR].ActualPos;
     Z_Center := Z_Start - TO_LREAL(Retain_GeneralParameters[11]);
-    State := Tool_Searching_SubStates.TS_PIN1_INSIDE_CMD;
+    State := Tool_Searcing_SubStates.TS_PIN1_INSIDE_CMD;
 
-  Tool_Searching_SubStates.TS_PIN1_INSIDE_CMD:
+  Tool_Searcing_SubStates.TS_PIN1_INSIDE_CMD:
     Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
     Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := TRUE;
-    State := Tool_Searching_SubStates.TS_PIN1_INSIDE_WAIT;
+    State := Tool_Searcing_SubStates.TS_PIN1_INSIDE_WAIT;
 
-  Tool_Searching_SubStates.TS_PIN1_INSIDE_WAIT:
+  Tool_Searcing_SubStates.TS_PIN1_INSIDE_WAIT:
     IF Fmsc_PLC_IO.Shuttle_Pin1_Inside THEN
       Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
-      State := Tool_Searching_SubStates.TS_DX_SEARCH_REQ;
+      State := Tool_Searcing_SubStates.TS_DX_SEARCH_REQ;
     END_IF;
 
-  Tool_Searching_SubStates.TS_DX_SEARCH_REQ:
+  Tool_Searcing_SubStates.TS_DX_SEARCH_REQ:
     arAxes[EN_Axes.ATC_DX].TargetPos := TO_LREAL(Retain_DXParameters[6]);
     arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
-    State := Tool_Searching_SubStates.TS_DX_SEARCH_WAIT;
+    State := Tool_Searcing_SubStates.TS_DX_SEARCH_WAIT;
 
-  Tool_Searching_SubStates.TS_DX_SEARCH_WAIT:
+  Tool_Searcing_SubStates.TS_DX_SEARCH_WAIT:
     IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= Eps THEN
       arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
-      State := Tool_Searching_SubStates.TS_DR_SEARCH_REQ;
+      State := Tool_Searcing_SubStates.TS_DR_SEARCH_REQ;
     ELSIF NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs THEN
       arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
     END_IF;
 
-  Tool_Searching_SubStates.TS_DR_SEARCH_REQ:
+  Tool_Searcing_SubStates.TS_DR_SEARCH_REQ:
     IF IsPunch THEN
       arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(Retain_DRParameters[11]);
     ELSE
       arAxes[EN_Axes.ATC_DR].TargetPos := TO_LREAL(Retain_DRParameters[12]);
     END_IF;
     arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
-    State := Tool_Searching_SubStates.TS_DR_SEARCH_WAIT;
+    State := Tool_Searcing_SubStates.TS_DR_SEARCH_WAIT;
 
-  Tool_Searching_SubStates.TS_DR_SEARCH_WAIT:
+  Tool_Searcing_SubStates.TS_DR_SEARCH_WAIT:
     IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= Eps THEN
       arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
-      State := Tool_Searching_SubStates.TS_Z_CENTER_REQ;
+      State := Tool_Searcing_SubStates.TS_Z_CENTER_REQ;
     ELSIF NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs THEN
       arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
     END_IF;
 
-  Tool_Searching_SubStates.TS_Z_CENTER_REQ:
+  Tool_Searcing_SubStates.TS_Z_CENTER_REQ:
     arAxes[EN_Axes.ATC_Z].TargetPos := Z_Center;
     arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
-    State := Tool_Searching_SubStates.TS_Z_CENTER_WAIT;
+    State := Tool_Searcing_SubStates.TS_Z_CENTER_WAIT;
 
-  Tool_Searching_SubStates.TS_Z_CENTER_WAIT:
+  Tool_Searcing_SubStates.TS_Z_CENTER_WAIT:
     IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= Eps THEN
       arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
-      State := Tool_Searching_SubStates.TS_SENSOR_CENTER_CHECK;
+      State := Tool_Searcing_SubStates.TS_SENSOR_CENTER_CHECK;
     ELSIF NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs THEN
       arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
     END_IF;
 
-  Tool_Searching_SubStates.TS_SENSOR_CENTER_CHECK:
+  Tool_Searcing_SubStates.TS_SENSOR_CENTER_CHECK:
     IF NOT Fmsc_PLC_IO.Shuttle_Search_Tool THEN
       Z_Detect := arAxes[EN_Axes.ATC_Z].ActualPos;
-      State := Tool_Searching_SubStates.TS_CALCULATE_PIN1_TARGET;
+      State := Tool_Searcing_SubStates.TS_CALCULATE_PIN1_TARGET;
     ELSE
-      State := Tool_Searching_SubStates.TS_Z_SCAN_POSITIVE_REQ;
+      State := Tool_Searcing_SubStates.TS_Z_SCAN_POSITIVE_REQ;
     END_IF;
 
-  Tool_Searching_SubStates.TS_Z_SCAN_POSITIVE_REQ:
+  Tool_Searcing_SubStates.TS_Z_SCAN_POSITIVE_REQ:
     arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity :=
       (Retain_ZParameters[1] * Retain_ZParameters[2]) / 100;
-    State := Tool_Searching_SubStates.TS_Z_SCAN_POSITIVE_WAIT;
+    State := Tool_Searcing_SubStates.TS_Z_SCAN_POSITIVE_WAIT;
 
-  Tool_Searching_SubStates.TS_Z_SCAN_POSITIVE_WAIT:
+  Tool_Searcing_SubStates.TS_Z_SCAN_POSITIVE_WAIT:
     IF NOT Fmsc_PLC_IO.Shuttle_Search_Tool THEN
       Z_Detect := arAxes[EN_Axes.ATC_Z].ActualPos;
-      State := Tool_Searching_SubStates.TS_Z_STOP_REQ;
+      State := Tool_Searcing_SubStates.TS_Z_STOP_REQ;
     ELSIF arAxes[EN_Axes.ATC_Z].ActualPos >= Z_Center + Scan_Range THEN
-      State := Tool_Searching_SubStates.TS_Z_RETURN_CENTER_REQ;
+      State := Tool_Searcing_SubStates.TS_Z_RETURN_CENTER_REQ;
     END_IF;
 
-  Tool_Searching_SubStates.TS_Z_RETURN_CENTER_REQ:
+  Tool_Searcing_SubStates.TS_Z_RETURN_CENTER_REQ:
     IF NOT arAxes[EN_Axes.ATC_Z].JogBussy THEN
       arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
       arAxes[EN_Axes.ATC_Z].TargetPos := Z_Center;
       arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
-      State := Tool_Searching_SubStates.TS_Z_RETURN_CENTER_WAIT;
+      State := Tool_Searcing_SubStates.TS_Z_RETURN_CENTER_WAIT;
     END_IF;
 
-  Tool_Searching_SubStates.TS_Z_RETURN_CENTER_WAIT:
+  Tool_Searcing_SubStates.TS_Z_RETURN_CENTER_WAIT:
     IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= Eps THEN
       arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
-      State := Tool_Searching_SubStates.TS_Z_SCAN_NEGATIVE_REQ;
+      State := Tool_Searcing_SubStates.TS_Z_SCAN_NEGATIVE_REQ;
     ELSIF NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs THEN
       arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
     END_IF;
 
-  Tool_Searching_SubStates.TS_Z_SCAN_NEGATIVE_REQ:
+  Tool_Searcing_SubStates.TS_Z_SCAN_NEGATIVE_REQ:
     arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity :=
       (Retain_ZParameters[1] * Retain_ZParameters[2]) / 100;
-    State := Tool_Searching_SubStates.TS_Z_SCAN_NEGATIVE_WAIT;
+    State := Tool_Searcing_SubStates.TS_Z_SCAN_NEGATIVE_WAIT;
 
-  Tool_Searching_SubStates.TS_Z_SCAN_NEGATIVE_WAIT:
+  Tool_Searcing_SubStates.TS_Z_SCAN_NEGATIVE_WAIT:
     IF NOT Fmsc_PLC_IO.Shuttle_Search_Tool THEN
       Z_Detect := arAxes[EN_Axes.ATC_Z].ActualPos;
-      State := Tool_Searching_SubStates.TS_Z_STOP_REQ;
+      State := Tool_Searcing_SubStates.TS_Z_STOP_REQ;
     ELSIF arAxes[EN_Axes.ATC_Z].ActualPos <= Z_Center - Scan_Range THEN
       arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
-      State := Tool_Searching_SubStates.TS_ERROR;
+      State := Tool_Searcing_SubStates.TS_ERROR;
     END_IF;
 
-  Tool_Searching_SubStates.TS_Z_STOP_REQ:
+  Tool_Searcing_SubStates.TS_Z_STOP_REQ:
     (* jog bitleri asagida FALSE olur *)
-    State := Tool_Searching_SubStates.TS_Z_STOP_WAIT;
+    State := Tool_Searcing_SubStates.TS_Z_STOP_WAIT;
 
-  Tool_Searching_SubStates.TS_Z_STOP_WAIT:
+  Tool_Searcing_SubStates.TS_Z_STOP_WAIT:
     IF NOT arAxes[EN_Axes.ATC_Z].JogBussy THEN
-      State := Tool_Searching_SubStates.TS_CALCULATE_PIN1_TARGET;
+      State := Tool_Searcing_SubStates.TS_CALCULATE_PIN1_TARGET;
     END_IF;
 
-  Tool_Searching_SubStates.TS_CALCULATE_PIN1_TARGET:
+  Tool_Searcing_SubStates.TS_CALCULATE_PIN1_TARGET:
     arAxes[EN_Axes.ATC_Z].AxisAutoSetVelocity := Retain_ZParameters[1];
     Z_Pin1_Target := Z_Detect
                      + TO_LREAL(Retain_GeneralParameters[11])
                      + TO_LREAL(Retain_GeneralParameters[14]);
-    State := Tool_Searching_SubStates.TS_Z_PIN1_TARGET_REQ;
+    State := Tool_Searcing_SubStates.TS_Z_PIN1_TARGET_REQ;
 
-  Tool_Searching_SubStates.TS_Z_PIN1_TARGET_REQ:
+  Tool_Searcing_SubStates.TS_Z_PIN1_TARGET_REQ:
     arAxes[EN_Axes.ATC_Z].TargetPos := Z_Pin1_Target;
     arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
-    State := Tool_Searching_SubStates.TS_Z_PIN1_TARGET_WAIT;
+    State := Tool_Searcing_SubStates.TS_Z_PIN1_TARGET_WAIT;
 
-  Tool_Searching_SubStates.TS_Z_PIN1_TARGET_WAIT:
+  Tool_Searcing_SubStates.TS_Z_PIN1_TARGET_WAIT:
     IF ABS(arAxes[EN_Axes.ATC_Z].ActualPos - arAxes[EN_Axes.ATC_Z].TargetPos) <= Eps THEN
       arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := FALSE;
-      State := Tool_Searching_SubStates.TS_DR_PICK_REQ;
+      State := Tool_Searcing_SubStates.TS_DR_PICK_REQ;
     ELSIF NOT arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs THEN
       arAxes[EN_Axes.ATC_Z].AxisTravelRequestAbs := TRUE;
     END_IF;
 
-  Tool_Searching_SubStates.TS_DR_PICK_REQ:
+  Tool_Searcing_SubStates.TS_DR_PICK_REQ:
     arAxes[EN_Axes.ATC_DR].TargetPos := DR_Pick;
     arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
-    State := Tool_Searching_SubStates.TS_DR_PICK_WAIT;
+    State := Tool_Searcing_SubStates.TS_DR_PICK_WAIT;
 
-  Tool_Searching_SubStates.TS_DR_PICK_WAIT:
+  Tool_Searcing_SubStates.TS_DR_PICK_WAIT:
     IF ABS(arAxes[EN_Axes.ATC_DR].ActualPos - arAxes[EN_Axes.ATC_DR].TargetPos) <= Eps THEN
       arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
-      State := Tool_Searching_SubStates.TS_DX_PICK_REQ;
+      State := Tool_Searcing_SubStates.TS_DX_PICK_REQ;
     ELSIF NOT arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs THEN
       arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := TRUE;
     END_IF;
 
-  Tool_Searching_SubStates.TS_DX_PICK_REQ:
+  Tool_Searcing_SubStates.TS_DX_PICK_REQ:
     arAxes[EN_Axes.ATC_DX].TargetPos := DX_Pick;
     arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
-    State := Tool_Searching_SubStates.TS_DX_PICK_WAIT;
+    State := Tool_Searcing_SubStates.TS_DX_PICK_WAIT;
 
-  Tool_Searching_SubStates.TS_DX_PICK_WAIT:
+  Tool_Searcing_SubStates.TS_DX_PICK_WAIT:
     IF ABS(arAxes[EN_Axes.ATC_DX].ActualPos - arAxes[EN_Axes.ATC_DX].TargetPos) <= Eps THEN
       arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
-      State := Tool_Searching_SubStates.TS_PIN1_OUTSIDE_CMD;
+      State := Tool_Searcing_SubStates.TS_PIN1_OUTSIDE_CMD;
     ELSIF NOT arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs THEN
       arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := TRUE;
     END_IF;
 
-  Tool_Searching_SubStates.TS_PIN1_OUTSIDE_CMD:
+  Tool_Searcing_SubStates.TS_PIN1_OUTSIDE_CMD:
     Fmsc_PLC_IO.Shuttle_Pin1_Move_Inside_Valve := FALSE;
     Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := TRUE;
-    State := Tool_Searching_SubStates.TS_PIN1_OUTSIDE_WAIT;
+    State := Tool_Searcing_SubStates.TS_PIN1_OUTSIDE_WAIT;
 
-  Tool_Searching_SubStates.TS_PIN1_OUTSIDE_WAIT:
+  Tool_Searcing_SubStates.TS_PIN1_OUTSIDE_WAIT:
     IF Fmsc_PLC_IO.Shuttle_Pin1_Outside THEN
       Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
-      State := Tool_Searching_SubStates.TS_DONE;
+      State := Tool_Searcing_SubStates.TS_DONE;
     ELSIF Pin1_Out_Timer.Q THEN
       Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
-      State := Tool_Searching_SubStates.TS_ERROR;
+      State := Tool_Searcing_SubStates.TS_ERROR;
     END_IF;
 
-  Tool_Searching_SubStates.TS_DONE:
+  Tool_Searcing_SubStates.TS_DONE:
     Done := TRUE;
-    State := Tool_Searching_SubStates.TS_IDLE;
+    State := Tool_Searcing_SubStates.TS_IDLE;
 
-  Tool_Searching_SubStates.TS_ERROR:
+  Tool_Searcing_SubStates.TS_ERROR:
     ;
 
 END_CASE;
 
-Error := (State = Tool_Searching_SubStates.TS_ERROR);
-Searcing_Jog_Plus := (State = Tool_Searching_SubStates.TS_Z_SCAN_POSITIVE_WAIT);
-Searcing_Jog_Minus := (State = Tool_Searching_SubStates.TS_Z_SCAN_NEGATIVE_WAIT);
+Error := (State = Tool_Searcing_SubStates.TS_ERROR);
+Searcing_Jog_Plus := (State = Tool_Searcing_SubStates.TS_Z_SCAN_POSITIVE_WAIT);
+Searcing_Jog_Minus := (State = Tool_Searcing_SubStates.TS_Z_SCAN_NEGATIVE_WAIT);
