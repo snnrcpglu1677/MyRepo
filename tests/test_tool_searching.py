@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from test_v21_rotation_planner import compile_st_subset
 
 
-SOURCE = (Path(__file__).resolve().parents[1] / "v1_Tool_Searching.txt").read_text()
+SOURCE = (Path(__file__).resolve().parents[1] / "Tool_Searching_v2.txt").read_text()
 
 
 class Names:
