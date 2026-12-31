@@ -47,11 +47,39 @@ IF Abbort THEN
     Fmsc_PLC_IO.Shuttle_Pin1_Move_Outside_Valve := FALSE;
   END_IF;
   State := Tool_Searcing_SubStates.TS_IDLE;
+  IsPunch := FALSE;
+  Z_Start := 0.0;
+  DX_Pick := 0.0;
+  DR_Pick := 0.0;
+  Z_Center := 0.0;
+  Z_Detect := 0.0;
+  Z_Pin1_Target := 0.0;
+  Done := FALSE;
+  Error := FALSE;
+  Searcing_Jog_Plus := FALSE;
+  Searcing_Jog_Minus := FALSE;
+  Pin1_Out_Timer(IN := FALSE, PT := T#3S);
+  RETURN;
 END_IF;
 
 Pin1_Out_Timer(IN := (State = Tool_Searcing_SubStates.TS_PIN1_OUTSIDE_WAIT)
                      AND NOT Fmsc_PLC_IO.Shuttle_Pin1_Outside,
                PT := T#3S);
+
+(* Pin1 inside kaybolursa DX/DR istegini kes ve tekrar hareket baslatma. *)
+IF NOT Fmsc_PLC_IO.Shuttle_Pin1_Inside AND (
+   (State = Tool_Searcing_SubStates.TS_DX_SEARCH_REQ) OR
+   (State = Tool_Searcing_SubStates.TS_DX_SEARCH_WAIT) OR
+   (State = Tool_Searcing_SubStates.TS_DR_SEARCH_REQ) OR
+   (State = Tool_Searcing_SubStates.TS_DR_SEARCH_WAIT) OR
+   (State = Tool_Searcing_SubStates.TS_DR_PICK_REQ) OR
+   (State = Tool_Searcing_SubStates.TS_DR_PICK_WAIT) OR
+   (State = Tool_Searcing_SubStates.TS_DX_PICK_REQ) OR
+   (State = Tool_Searcing_SubStates.TS_DX_PICK_WAIT)) THEN
+  arAxes[EN_Axes.ATC_DX].AxisTravelRequestAbs := FALSE;
+  arAxes[EN_Axes.ATC_DR].AxisTravelRequestAbs := FALSE;
+  State := Tool_Searcing_SubStates.TS_ERROR;
+END_IF;
 
 CASE State OF
 
